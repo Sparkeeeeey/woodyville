@@ -91,8 +91,9 @@ G.Board = {
   async check(i, v, s) { try { return /^[\w-]{86}$/.test(i) && /^[\w-]{86}$/.test(s) && await crypto.subtle.verify(SIG, await crypto.subtle.importKey('jwk', pub(i), ALG, true, ['verify']), raw(s), new TextEncoder().encode(JSON.stringify(['wg1', ...v]))); } catch { return false; } },
   me, on: f => subs.push(f), top: () => [...list.values()].filter(r => r.p > 0 && r.i !== me.i).concat(me.p ? [me] : []).sort((a, b) => b.p - a.p || a.d - b.d),
   kill(person, run) { me.k = Math.min(TOP, me.k + 1); if (person) me.p++; me.b = Math.max(me.b, Math.min(me.k, run | 0)); changed(); }, death() { me.d = Math.min(TOP, me.d + 1); changed(); },
-  // the owner of the game, the only one who can pick mods: see js/mods.js, which also uses this channel for its own messages
-  owner: R && R.owner || 'pPQsFDqBgjUKX98q-IZb7B2H5hvcCB4bwqfl9bIBFVgG9PVDODWGgUCySNE5pthN3QPsQ7lGtQmqDKMOeTYa3Q', post, side(f, up) { side = f; sideUp = up; if (ws && ws.readyState === 1) up(); },
+  // the two at the top, see js/mods.js, which also uses this channel for its own messages. rank 3: godofthisworld, nobody can do anything to them. rank 2: the owner, the same powers, but not over rank 3
+  rank: i => !i ? 0 : i === G.Board.god ? 3 : i === G.Board.owner ? 2 : 0, owner: R ? R.owner2 || '' : 'SqjrktTpoQkZm9Sc4g9bNeezv_pZZFfIltbXWF4O_xcTBGD8zgpkWfwzzrgNL5jWshny0f06h3nxMtNqVNF1_Q',
+  god: R && R.owner || 'pPQsFDqBgjUKX98q-IZb7B2H5hvcCB4bwqfl9bIBFVgG9PVDODWGgUCySNE5pthN3QPsQ7lGtQmqDKMOeTYa3Q', post, side(f, up) { side = f; sideUp = up; if (ws && ws.readyState === 1) up(); },
   nameOf: i => i === me.i ? me.n : (list.get(i) || {}).n || 'Player', same: (a, b) => plain(a) === plain(b),
   async find(v) { const t = '#' + v.replace('#', '').toUpperCase(), l = [...list.values()].filter(r => r.i !== me.i).concat(me.i ? [{ ...me }] : []); for (const r of l) tag(r.i); await tagQ; return l.filter(r => tag(r.i) === t || plain(r.n) && plain(r.n) === plain(v)).map(r => ({ i: r.i, n: r.n })); }, // everyone with this name or tag
   tag, like, clash, wait,

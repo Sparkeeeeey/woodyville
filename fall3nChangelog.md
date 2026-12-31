@@ -84,3 +84,7 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - OWNER and MOD badges in the player lists and in chat.
   - New file: `js/mods.js`, the mod list, bans, mutes, match commands and the Mod tools window.
   - Files: `js/mods.js`, `js/board.js`, `js/custom.js`, `js/net.js`, `js/names.js`, `js/main.js`, `index.html`, `README.md`
+- **9 PM: Two people at the top, with their own titles.** ceasar now has the title godofthisworld. yoobin is OWNER, with the same powers, but can't kick, ban or mute godofthisworld.
+  - Only godofthisworld can kick, ban or mute the owner. Both can pick mods.
+  - Closed a gap: a changed game could have aimed a kick or mute at a connection instead of an account to get around the ranks.
+  - Files: `js/board.js`, `js/mods.js`, `js/custom.js`, `README.md`
