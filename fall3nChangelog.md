@@ -56,3 +56,5 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Online is everyone who has the game open, playing is everyone in the public match. Updates every second, and is hidden while there is no connection.
   - People in Custom Games are not counted, because those are private.
   - Files: `index.html`, `js/main.js`
+- **7 PM: New look for the live player numbers.** The numbers are now the bright green of the game mode selector, the words start with a capital letter (Online, Playing), and they sit on the right side of the line without the "|".
+  - Files: `index.html`, `js/main.js`

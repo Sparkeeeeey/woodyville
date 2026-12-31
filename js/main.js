@@ -857,7 +857,7 @@ const sheet = $('settings'), openS = (on) => { sheet.hidden = !on; wait = null; 
 let linkDone = false; Net.ready.then(() => { linkDone = true; });
 const COUNT = 1000; // how often the menu numbers are updated, in milliseconds
 function linkStatus() {
-  if (!playing && !Net.room) { const c = Net.info(); txt($('count'), c.live ? ` \u00a0|\u00a0 online: ${c.here}, playing: ${c.playing}` : ''); } // next to the version. Custom Games are on channels of their own, so they are not counted
+  if (!playing && !Net.room) { const c = Net.info(); $('count').hidden = !c.live; txt($('nhere'), c.here); txt($('nplay'), c.playing); } // next to the version. Custom Games are on channels of their own, so they are not counted
   if (playing || $('play').disabled || aloneOk || Net.room) return; const n = Net.info(), el = $('status');
   if (n.live) { el.className = ''; txt(el, `Connected. ${n.here} ${n.here === 1 ? 'person has' : 'people have'} the game open, ${n.playing} in the match.`); }
   else if (linkDone && (!n.settled || Net.err)) { el.className = 'bad'; txt(el, WHY.blocked); } else { el.className = ''; txt(el, 'Connecting to online play'); }
