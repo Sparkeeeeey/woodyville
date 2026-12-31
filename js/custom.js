@@ -167,7 +167,7 @@ G.Custom = {
   WHY, hook: h => { hook = h; }, enter, left: shut, openNew, people: () => members().length,
   said(why) { const w = !$('cnew').hidden; said(w ? 'creadysaid' : 'joinmsg', why); if (!w && why) $('joinmsg').scrollIntoView({ block: 'nearest' }); },
   pause() { $('pcode').hidden = $('mapb').hidden = !game; if (game) { $('pcode').querySelector('.said').textContent = ''; draw(); } },
-  get on() { return !!game; }, get code() { return game ? game.code : ''; }, get mode() { return game.g.d; }, get cap() { return game.s.p; }, get bots() { return game.s.o; }, get swap() { return !!game.s.q; }, get uneven() { return !!game.s.u; }, get mix() { return !!game.s.r && !game.s.u; }, get guns() { return game ? game.s.w.join('') : ''; },
+  get on() { return !!game; }, get locked() { return !!game && !!game.s.l; }, get code() { return game ? game.code : ''; }, get mode() { return game.g.d; }, get cap() { return game.s.p; }, get bots() { return game.s.o; }, get swap() { return !!game.s.q; }, get uneven() { return !!game.s.u; }, get mix() { return !!game.s.r && !game.s.u; }, get guns() { return game ? game.s.w.join('') : ''; },
   gun: w => !!game.s.w[GUNS.indexOf(w)],
 };
 }

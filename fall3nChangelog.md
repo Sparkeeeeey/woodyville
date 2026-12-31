@@ -58,3 +58,5 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Files: `index.html`, `js/main.js`
 - **7 PM: New look for the live player numbers.** The numbers are now the bright green of the game mode selector, the words start with a capital letter (Online, Playing), and they sit on the right side of the line without the "|".
   - Files: `index.html`, `js/main.js`
+- **7 PM: A small lock next to the FPS when a Custom Game is locked.** As tall as the FPS text. Everyone in the game sees it, and it goes away when the map is unlocked.
+  - Files: `index.html`, `js/main.js`, `js/custom.js`

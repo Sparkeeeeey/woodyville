@@ -48,7 +48,7 @@ let resK = 1, slowN = 0, frN = 0, frSum = 0, shN = 0;
 let calmN = 0, calmNeed = 24, tried = [], stuck = 0;
 const ratio = () => Math.min(devicePixelRatio || 1, set.gfx === 'high' ? 1.25 : .85) * resK;
 function pace(dt) {
-  if (dt > .09 || document.hidden) { frN = frSum = 0; return; } frSum += dt; if (++frN < 45) return; const avg = frSum / frN; txt('fps', Math.round(1 / avg) + ' FPS'); frN = frSum = 0;
+  if (dt > .09 || document.hidden) { frN = frSum = 0; return; } frSum += dt; if (++frN < 45) return; const avg = frSum / frN; txt('fpsn', Math.round(1 / avg) + ' FPS'); frN = frSum = 0;
   if (stuck > 0) { stuck--; return; } const late = avg > .0182; slowN = late ? slowN + 1 : 0; calmN = late ? 0 : calmN + 1;
   if (slowN >= 2 && resK > .55) { tried.push(avg); if (tried.length >= 3 && tried[tried.length - 3] < avg * 1.06) { resK = Math.min(1, resK / .7225); tried = []; stuck = 40; } else { resK = Math.max(.55, resK * .85); calmNeed = Math.min(400, calmNeed * 1.6); } slowN = 0; renderer.setPixelRatio(ratio()); }
   else if (calmN >= calmNeed && resK < 1) { resK = Math.min(1, resK * 1.08); calmN = 0; tried = []; renderer.setPixelRatio(ratio()); }
@@ -653,7 +653,7 @@ function hud(dt) {
   { const v = me.alive ? (clamp((60 - me.hp) / 60, 0, 1) * .6 + clamp(.3 - (T - me.hurtAt), 0, .3) * .6).toFixed(2) : '0.00'; if (v !== vigV) $('vig').style.opacity = vigV = v; }
   if (!me.alive) txt('back', Math.max(0, Math.ceil(2.6 - (T - me.deadAt))));
   const zm = $('zm'); if (match.mode === 'koth') { const z = MAP.zones[match.z]; proj.set(z.x, z.y + 2.4, z.z).project(cam); const beh = proj.z > 1; let x = (proj.x * (beh ? -1 : 1) * .5 + .5) * innerWidth, y = beh ? innerHeight * .82 : (-proj.y * .5 + .5) * innerHeight; if (beh) x = proj.x < 0 ? innerWidth - 60 : 60; zm.hidden = false; zm.style.transform = `translate(${clamp(x, 50, innerWidth - 50)}px,${clamp(y, 110, innerHeight - 130)}px) translate(-50%,-50%)`; zm.style.background = match.own === 0 || match.own === 1 ? sideC(match.own) : '#10161a'; txt('zd', Math.round(Math.hypot(z.x - me.x, z.z - me.z)) + ' m'); txt('zn', z.name); } else zm.hidden = true;
-  if (hudN++ % (set.gfx === 'high' ? 4 : 8) === 0) minimap(); if (hudN % 15 === 0) { if (!$('pause').hidden) swapShow(); drawList(); if (!$('board').hidden) drawBoard(); const c = MAP.callouts.find(c => me.x >= c.x0 && me.x <= c.x1 && me.z >= c.z0 && me.z <= c.z1); txt('place', c ? c.name : MAP.name); txt('net', Net.online ? `${humans().length} playing, ${Net.info().here} connected` : 'Offline'); }
+  if (hudN++ % (set.gfx === 'high' ? 4 : 8) === 0) minimap(); if (hudN % 15 === 0) { if (!$('pause').hidden) swapShow(); drawList(); $('lockd').hidden = !C.locked; if (!$('board').hidden) drawBoard(); const c = MAP.callouts.find(c => me.x >= c.x0 && me.x <= c.x1 && me.z >= c.z0 && me.z <= c.z1); txt('place', c ? c.name : MAP.name); txt('net', Net.online ? `${humans().length} playing, ${Net.info().here} connected` : 'Offline'); }
 }
 
 /* ---------- names over friends ---------- */
