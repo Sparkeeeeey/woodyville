@@ -137,6 +137,7 @@ for (const id in ticks) $(id).onchange = () => change({ [ticks[id]]: +$(id).chec
 $('mbots').onchange = () => change({ o: $('mbots').value });
 $('mcap').onchange = () => { const n = Math.round(+$('mcap').value); if ($('mcap').value !== '' && n) change({ p: Math.min(MOST, Math.max(1, n)) }); $('mcap').value = n ? Math.min(MOST, Math.max(1, n)) : game ? game.s.p : 10; };
 $('mcap').addEventListener('keydown', e => { if (e.key === 'Enter') $('mcap').blur(); });
+const tagged = i => { const e = document.createElement('em'); e.className = 'tag'; e.textContent = Board.tag(i); return e; };
 let sure = '', sureT = 0, drawn = ''; // a kick asks once more: the button changes and changes back
 function people() { // everyone here, then admins who are away
   const l = members().map(p => ({ i: p.sameTab ? mine() : game.who.get(p.peer), n: String(p.presence.n || 'Player').slice(0, 14), me: p.sameTab })).filter(p => p.i); for (const p of l) game.names.set(p.i, p.n);
@@ -150,12 +151,12 @@ function draw() {
   for (const id in ticks) { $(id).checked = !!s[ticks[id]]; $(id).disabled = !can || id === 'mmix' && !!s.u; $(id).closest('label').classList.toggle('dim', id === 'mmix' && !!s.u); } document.querySelectorAll('#mapset .sided').forEach(e => { e.hidden = !sided; });
   text('mmixn', s.u ? 'Off while unbalanced teams are allowed' : q.g.d === 'teams' ? 'New teams after every match' : 'Teams are evened out when people join or leave');
   if (document.activeElement !== $('mcap')) $('mcap').value = s.p; $('mcap').disabled = $('mbots').disabled = !can; if (document.activeElement !== $('mbots')) $('mbots').value = s.o; $('madmins').hidden = $('mend').hidden = !top;
-  const key = JSON.stringify([here, away, q.g.a, sure, me]); if (key === drawn) return; drawn = key; // the lists are only built again when they change, so a click never lands on a moved button
+  const key = JSON.stringify([here, away, q.g.a, sure, me, here.map(p => Board.tag(p.i)), away.map(Board.tag)]); if (key === drawn) return; drawn = key; // the lists are only built again when they change, so a click never lands on a moved button
   text('madminn', q.g.a.length ? `${q.g.a.length} picked` : 'nobody yet');
   const pick = [...new Map([...here.map(p => [p.i, p.n]), ...away.map(i => [i, (q.names.get(i) || 'Player') + ' (away)'])])].filter(([i]) => !owner(i));
-  $('madminl').replaceChildren(...pick.map(([i, n]) => { const l = document.createElement('label'), t = document.createElement('span'), b = document.createElement('input'); l.className = 'tick'; t.textContent = n; b.type = 'checkbox'; b.checked = q.g.a.includes(i); b.onchange = () => admin(i, b.checked); l.append(t, b); return l; }));
+  $('madminl').replaceChildren(...pick.map(([i, n]) => { const l = document.createElement('label'), t = document.createElement('span'), b = document.createElement('input'); l.className = 'tick'; t.textContent = n; t.append(tagged(i)); b.type = 'checkbox'; b.checked = q.g.a.includes(i); b.onchange = () => admin(i, b.checked); l.append(t, b); return l; }));
   if (!pick.length) { const p = document.createElement('p'); p.textContent = 'Nobody else is here yet.'; $('madminl').append(p); }
-  $('mpeople').replaceChildren(...here.map(p => { const li = document.createElement('li'), n = document.createElement('span'); n.textContent = p.n + (p.me ? ' (you)' : ''); li.append(n); const role = owner(p.i) ? 'Creator' : boss(p.i) ? 'Admin' : ''; if (role) { const t = document.createElement('small'); t.textContent = role; li.append(t); }
+  $('mpeople').replaceChildren(...here.map(p => { const li = document.createElement('li'), n = document.createElement('span'); n.textContent = p.n + (p.me ? ' (you)' : ''); n.append(tagged(p.i)); li.append(n); const role = owner(p.i) ? 'Creator' : boss(p.i) ? 'Admin' : ''; if (role) { const t = document.createElement('small'); t.textContent = role; li.append(t); }
     if (!p.me && p.i !== me && may(me, p.i)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.kick = p.n; b.textContent = sure === p.i ? 'Kick for good?' : 'Kick'; b.classList.toggle('sure', sure === p.i); b.setAttribute('aria-label', b.textContent + ' ' + p.n); b.onclick = () => { clearTimeout(sureT); if (sure === p.i) { sure = ''; kick(p.i); } else { sure = p.i; sureT = setTimeout(() => { sure = ''; draw(); }, 4000); } draw(); }; li.append(b); } return li; }));
 }
 const ask = on => { $('mend1').hidden = on; $('mend2').hidden = !on; if (on) $('mapset').firstElementChild.scrollTop = 1e6; };
@@ -168,6 +169,6 @@ G.Custom = {
   said(why) { const w = !$('cnew').hidden; said(w ? 'creadysaid' : 'joinmsg', why); if (!w && why) $('joinmsg').scrollIntoView({ block: 'nearest' }); },
   pause() { $('pcode').hidden = $('mapb').hidden = !game; if (game) { $('pcode').querySelector('.said').textContent = ''; draw(); } },
   get on() { return !!game; }, get locked() { return !!game && !!game.s.l; }, get code() { return game ? game.code : ''; }, get mode() { return game.g.d; }, get cap() { return game.s.p; }, get bots() { return game.s.o; }, get swap() { return !!game.s.q; }, get uneven() { return !!game.s.u; }, get mix() { return !!game.s.r && !game.s.u; }, get guns() { return game ? game.s.w.join('') : ''; },
-  gun: w => !!game.s.w[GUNS.indexOf(w)],
+  gun: w => !!game.s.w[GUNS.indexOf(w)], who: peer => game && game.who.get(peer) || '',
 };
 }

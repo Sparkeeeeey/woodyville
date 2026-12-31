@@ -19,6 +19,7 @@ G.Net = {
   get room() { return lobby ? lobby.code : ''; }, live, all: people,
   async move(code) { await Promise.race([ready, wait(15000)]); if (!lobby) return false; lobby.move(code); for (let i = 0; i < 100 && !live(); i++) await wait(150); return live(); },
   home() { if (lobby) lobby.move(''); }, post: m => !!lobby && lobby.post(m), listen: f => ready.then(() => lobby && lobby.listen(f)),
+  hail: m => !!lobby && lobby.hail(m), hailed: f => ready.then(() => lobby && lobby.hailed(f)),
   enter() { playing = true; }, trust: () => true, // trust: who counts as being in the match, see js/custom.js
   // for the menu: is this browser connected, how many have the page open, how many are in the match
   info() { return { settled: !!lobby, live: live() && !G.Net.err, here: people().length, playing: people().filter(inGame).length }; },

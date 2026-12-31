@@ -4,7 +4,7 @@ let MAP = G.MAP, tut = null; // tut: the running tutorial, if any
 const { P, W, Art, Sfx, Net, Bots } = G, $ = id => document.getElementById(id), WN = ['ak', 'pistol', 'knife', 'sniper', 'shotgun'], MAIN = ['ak', 'sniper', 'shotgun'], AMMO = ['ak', 'sniper', 'shotgun', 'pistol'];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, rnd = Math.random, now = () => performance.now() / 1000;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), num = (v, d = 0) => Number.isFinite(v) ? v : d, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
-const Board = G.Board, Skins = G.Skins;
+const Board = G.Board, Skins = G.Skins, Names = G.Names;
 // Custom Games (js/custom.js): C.on while in one. Outside of them every gun is allowed and nothing here changes
 const C = G.Custom, can = w => !C.on || C.gun(w), armed = w => [w, ...MAIN, 'pistol', 'knife'].find(can), paid = () => !tut && !C.on; // armed: that gun, or the next best one that is allowed. paid: points and all-time kills count
 const COLORS = ['#d8452e', '#2f7fd6', '#f0a81e', '#8a4fd0', '#e8468f', '#18b3c4', '#f2f2ee', '#3b3f8f'];
@@ -612,15 +612,17 @@ let sayT = 0, mkT = 0; function say(a, b, s) { $('sayh').textContent = a; $('say
 function marker(k) { const m = $('mark'); m.className = k; m.style.opacity = 1; mkT = k === 'kill' ? .35 : .16; }
 const hurts = [], hurtEl = [0, 1, 2, 3].map(() => { const i = document.createElement('i'); i.style.opacity = 0; $('hurt').append(i); return i; }); function hurtFrom(a) { hurts.push({ x: a.x, z: a.z, t: T }); if (hurts.length > 4) hurts.shift(); }
 // Always on screen: every player and their kills, Rows are reused, not rebuilt.
-const ROWS = [...Array(14)].map(() => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), k = document.createElement('b'); li.append(i, n, k); li.hidden = true; $('list').append(li); return { li, i, n, k }; });
+function tagEl(t) { const e = document.createElement('em'); e.className = 'tag'; e.textContent = t; return e; }
+const idTag = e => e.bot || tut ? '' : e === me ? Board.tag(Board.me.i) : Names.tag(e.id); // the player tag: names can change, this never does
+const ROWS = [...Array(14)].map(() => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), g = tagEl(''), k = document.createElement('b'); li.append(i, n, g, k); li.hidden = true; $('list').append(li); return { li, i, n, g, k }; });
 function drawList() {
   const l = [...ents.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || (a.id < b.id ? -1 : 1));
-  ROWS.forEach((r, x) => { const e = l[x]; r.li.hidden = !e; if (!e) return; const c = css(e); if (r.c !== c) r.i.style.background = r.c = c; txt(r.n, e.name + (e.bot ? ' (bot)' : e === me ? ' (you)' : '')); txt(r.k, e.kills); r.li.className = (e === me ? 'me' : '') + (e.bot ? ' bot' : ''); });
+  ROWS.forEach((r, x) => { const e = l[x]; r.li.hidden = !e; if (!e) return; const c = css(e); if (r.c !== c) r.i.style.background = r.c = c; txt(r.n, e.name + (e.bot ? ' (bot)' : e === me ? ' (you)' : '')); txt(r.g, e === me ? '' : idTag(e)); txt(r.k, e.kills); r.li.className = (e === me ? 'me' : '') + (e.bot ? ' bot' : ''); });
 }
 function board(on) { $('board').hidden = !on; if (on) drawBoard(); }
 function drawBoard() {
   const l = [...ents.values()].sort((a, b) => (sided() ? a.team - b.team : 0) || b.kills - a.kills || a.deaths - b.deaths);
-  $('rows').replaceChildren(...l.map(e => { const tr = document.createElement('tr'); if (e === me) tr.className = 'me'; for (const [v, c] of [[e.name, css(e)], [e.kills], [e.aids | 0], [e.deaths], [e.bot ? '' : (e === me ? Board.me.p : e.all | 0).toLocaleString('en-US')]]) { const td = document.createElement('td'); td.textContent = v; if (c) { const i = document.createElement('i'); i.style.background = c; td.prepend(i); const tt = titleOf(e.run); if (tt) { const s = document.createElement('small'); s.textContent = tt; td.append(s); } } tr.append(td); } return tr; }));
+  $('rows').replaceChildren(...l.map(e => { const tr = document.createElement('tr'); if (e === me) tr.className = 'me'; for (const [v, c] of [[e.name, css(e)], [e.kills], [e.aids | 0], [e.deaths], [e.bot ? '' : (e === me ? Board.me.p : e.all | 0).toLocaleString('en-US')]]) { const td = document.createElement('td'); td.textContent = v; if (c) { const i = document.createElement('i'); i.style.background = c; td.prepend(i); td.append(tagEl(idTag(e))); const tt = titleOf(e.run); if (tt) { const s = document.createElement('small'); s.textContent = tt; td.append(s); } } tr.append(td); } return tr; }));
   txt('bhead', RULES[match.mode].name + (Net.online ? ', online' : ', offline'));
 }
 const mm = $('map').getContext('2d'), mB = MAP.bounds, mS = 168 / Math.max(mB.x1 - mB.x0, mB.z1 - mB.z0), base = document.createElement('canvas'); {
@@ -730,13 +732,21 @@ let aloneOk = false;
 const lobbyMode = () => { const p = Net.peers().find(p => !p.sameTab && p.presence.m && RULES[p.presence.m.mode]); return C.on ? C.mode : p ? p.presence.m.mode : RULES[set.mode] ? set.mode : 'ffa'; };
 const WHY = { blocked: 'This browser does not support online play. Try Chrome or Edge.', full: 'The lobby is full (12 players). Try again in a minute.', failed: 'Could not reach other players. Your network may block it: try another Wi-Fi or a phone hotspot, then refresh.' };
 // Everyone picks a name nobody else has
-const nameWrong = n => { const k = n.toLowerCase(); return !n ? 'Pick a username to play.' : n.length < 2 ? 'That is too short. Use at least 2 characters.' : !/^[\p{L}\p{N} _.\-]+$/u.test(n) || !/[\p{L}\p{N}]/u.test(n) ? 'Use letters, numbers, spaces, dots and dashes only.' : Bots.names.some(b => b.toLowerCase() === k) || k === 'player' ? 'That name belongs to a bot. Pick another one.' : Board.taken(n) ? `Someone already has "${n}". Pick another one.` : ''; };
+const badName = n => !n ? 'Pick a username to play.' : n.length < 2 ? 'That is too short. Use at least 2 characters.' : !/^[\p{L}\p{N} _.\-]+$/u.test(n) || !/[\p{L}\p{N}]/u.test(n) ? 'Use letters, numbers, spaces, dots and dashes only.' : [...Bots.names, 'Player'].some(b => Board.like(b, n)) ? 'That name belongs to a bot. Pick another one.' : '';
+const span = ms => { const h = Math.ceil(ms / 36e5), d = Math.ceil(h / 24); return h < 24 ? h === 1 ? '1 hour' : h + ' hours' : d === 1 ? '1 day' : d + ' days'; };
+const nameFree = () => !!badName(Board.me.n); // the name on the account is not allowed, so it can be changed right away
+const nameWrong = n => { const bad = badName(n); if (bad) return bad; const c = Board.clash(n), w = Board.wait(n, nameFree());
+  return c ? c.until < Infinity ? `"${c.n}" was just given up. It stays reserved for ${span(c.until - Date.now())}.` : c.exact ? `Someone already has "${c.n}". Pick another one.` : `That looks too much like "${c.n}", which is taken. Pick another one.` : w ? `You can change your name again in ${span(w)}. Until then you are ${Board.me.n}.` : ''; };
+// a real change of name asks first, because it can only be done once a week
+const renaming = n => !!Board.me.c && !nameWrong(n) && !Board.like(n, Board.me.n) && !nameFree() && !Board.clash(Board.me.n);
+const takeName = n => { set.name = n; save(); Board.name(n, nameFree()); };
+const nameStop = () => { if (nameNote(true)) { $('name').focus(); $('name').select(); return true; } if (!renaming(typed())) return false; $('rename').scrollIntoView({ block: 'nearest' }); $('renyes').focus(); return true; };
 const typed = () => $('name').value.replace(/\s+/g, ' ').trim().slice(0, 14);
-function nameNote(loud) { const n = typed(), w = nameWrong(n), show = w && (loud || n); $('namemsg').textContent = show ? w : n ? 'This name is yours.' : 'Everyone needs their own name.'; $('namemsg').className = show ? 'bad' : ''; $('name').setAttribute('aria-invalid', !!show); return w; }
+function nameNote(loud) { const n = typed(), w = nameWrong(n), show = w && (loud || n); const ask = renaming(n), old = Board.me.n; txt('namemsg', show ? w : !n ? 'Everyone needs their own name.' : ask ? `Change your name from ${old} to ${n}? You can do this once every 7 days. ${old} stays reserved for you for 30 days.` : Board.me.c ? ('This name is yours. Your tag is ' + Board.tag(Board.me.i)).replace(/ Your tag is $/, '') : 'This name is free. Press Play to make it yours.'); $('namemsg').className = show ? 'bad' : ''; $('rename').hidden = !ask; $('name').setAttribute('aria-invalid', !!show); return w; }
 const playLabel = () => { const c = set.mode === 'custom'; $('play').textContent = c ? 'Create game' : 'Play'; $('modenote').textContent = c ? 'You get a code to send to your friends. The game ends when everyone has left.' : 'One lobby for everyone. The first player in picks the mode.'; };
 async function start(code) { // code: a Custom Game to join, '' for the one just made here, nothing for the public lobby
-  if (nameNote(true)) { $('name').focus(); $('name').select(); return; }
-  const b = $('play'); if (b.disabled) return; b.disabled = true; b.textContent = 'Joining'; Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); Sfx.play('ui', null); document.activeElement && document.activeElement.blur(); set.name = typed(); save(); Board.name(set.name); lock();
+  if (nameStop()) return;
+  const b = $('play'); if (b.disabled) return; b.disabled = true; b.textContent = 'Joining'; Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); Sfx.play('ui', null); document.activeElement && document.activeElement.blur(); takeName(typed()); lock();
   const own = typeof code === 'string', why = own ? await C.enter(code) : '', on = own ? !why : await Net.join(CAP);
   if (why) { b.disabled = false; playLabel(); C.said(why); if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; return; }
   if (!on) txt('status', WHY[Net.why] || WHY.failed);
@@ -751,13 +761,13 @@ async function start(code) { // code: a Custom Game to join, '' for the one just
   playing = true; spawn(me); labels(); camY = me.y; document.body.className = C.on ? 'in custom' : 'in'; b.disabled = false; playLabel(); pause(!locked); say(RULES[match.mode].name, match.mode === 'ffa' ? `First to ${GOAL} kills on real players.` + (C.on ? '' : ' Bots only give points.') : 'Your team is blue, enemies are red. ' + (match.mode === 'teams' ? `First to ${RULES.teams.goal} kills.` : 'Hold the ring.'), 3.5);
 }
 Art.onPop = (p, hex) => { const f = P.floorAt(p.x, p.y, p.z); fx.pop(p, hex, f < -5 ? p.y - 1 : f); Sfx.play('pop', p); };
-async function quit() { closeChat(); $('chatlog').textContent = ''; talk.clear(); playing = false; if (tut) endTut(); fallen = null; if (ghost) ghost.group.visible = false; storeOn = false; scoped = false; $('store').hidden = $('scope').hidden = $('charge').hidden = true; nades.length = 0; G.smokes.length = 0; nadeTick(1); match.pk = []; pickM.forEach(g => g.visible = false); for (const e of [...ents.values()]) drop(e); me = null; document.body.className = ''; for (const i of ['pause', 'dead', 'end', 'board', 'say', 'yard']) $(i).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; feed.textContent = ''; await Net.leave(); C.left(); }
-C.hook({ start, out: async why => { await quit(); C.said(why); } }); // out: kicked, or the map has ended
+async function quit(quiet) { const real = playing && !tut; closeChat(); $('chatlog').textContent = ''; talk.clear(); playing = false; if (tut) endTut(); fallen = null; if (ghost) ghost.group.visible = false; storeOn = false; scoped = false; $('store').hidden = $('scope').hidden = $('charge').hidden = true; nades.length = 0; G.smokes.length = 0; nadeTick(1); match.pk = []; pickM.forEach(g => g.visible = false); for (const e of [...ents.values()]) drop(e); me = null; document.body.className = ''; for (const i of ['pause', 'dead', 'end', 'board', 'say', 'yard']) $(i).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; feed.textContent = ''; await Net.leave(); C.left(); if (real && quiet !== true) Names.remind(); }
+C.hook({ start, out: async why => { await quit(true); C.said(why); } }); // out: kicked, or the map has ended
 /* ---------- tutorial: see js/tutor.js for the course and its lessons ---------- */
 let course = null, soloDt = 0; const courses = new Map(); let coachAt = 0, wasGun = null;
 const chips = (el, text) => el.replaceChildren(...text.split(/(\{\w+\})/).filter(Boolean).map(s => { const m = s.match(/^\{(\w+)\}$/); if (!m) return document.createTextNode(s); const k = document.createElement('kbd'); k.textContent = keyName(set.binds[m[1]]); return k; }));
 function solo(C) {
-  Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); document.activeElement && document.activeElement.blur(); if (!nameWrong(typed())) { set.name = typed(); save(); Board.name(set.name); } lock();
+  Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); document.activeElement && document.activeElement.blur(); if (!nameWrong(typed()) && !renaming(typed())) { set.name = typed(); save(); } lock();
   for (const e of [...ents.values()]) drop(e); seen.clear(); evS = []; evH = []; host = false; taken.clear(); Object.assign(match, { id: 1, pk: [], bl: 'off', mode: 'ffa', sc: [0, 0], ph: 'play', own: -1, z: 0, left: 999 }); lastZ = lastOwn = -1; T = 0; startT = 0;
   if (!courses.has(C)) { courses.set(C, world3.course(C)); size(); } course = courses.get(C); MAP = G.MAP = C.MAP; course.show(true); if (hero) hero.group.visible = false;
 }
@@ -833,25 +843,36 @@ addEventListener('contextmenu', e => { if (!$('settings').hidden) e.preventDefau
 addEventListener('wheel', e => { if (!wait) return; e.preventDefault(); e.stopImmediatePropagation(); assign(e.deltaY > 0 ? 'WheelDown' : 'WheelUp'); }, { capture: true, passive: false });
 $('resetb').onclick = () => { for (const a in ACTS) set.binds[a] = ACTS[a][1]; wait = null; save(); drawBinds(); };
 drawBinds(); recross();
-$('name').value = set.name; $('name').addEventListener('input', () => nameNote()); $('name').addEventListener('change', () => { if (nameNote()) return; set.name = typed(); save(); Board.name(set.name); });
+$('name').value = set.name; $('name').addEventListener('input', () => nameNote()); $('name').addEventListener('change', () => { const n = typed(); if (nameNote() || renaming(n)) return; if (Board.me.c) takeName(n); else { set.name = n; save(); } }); // a first name is only taken for good by playing with it
+$('renyes').onclick = () => { const n = typed(); if (renaming(n)) takeName(n); nameNote(); $('play').focus({ preventScroll: true }); }; $('renno').onclick = () => { $('name').value = set.name; nameNote(); $('name').focus({ preventScroll: true }); };
+function myName() { if (!Board.me.c && Board.me.k && set.name && !nameWrong(set.name)) takeName(set.name); if (!Board.me.c || set.name === Board.me.n) return; set.name = Board.me.n; save(); if (document.activeElement !== $('name')) $('name').value = set.name; } // the account knows best: it may have been renamed on another computer
 /* ---------- all-time leaderboard and account: the numbers live in js/board.js ---------- */
 function drawTop() {
-  const l = Board.top(), my = l.indexOf(Board.me), row = (r, i) => { const tr = document.createElement('tr'); if (r === Board.me) tr.className = 'me'; for (const v of [i + 1, r.n, r.p.toLocaleString('en-US')]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } return tr; };
+  const l = Board.top(), my = l.indexOf(Board.me), row = (r, i) => { const tr = document.createElement('tr'); if (r === Board.me) tr.className = 'me'; for (const v of [i + 1, r.n, r.p.toLocaleString('en-US')]) { const td = document.createElement('td'); td.textContent = v; if (v === r.n) td.append(tagEl(Board.tag(r.i))); tr.append(td); } return tr; };
   const put = (id, n) => { $(id).replaceChildren(...l.slice(0, n).map(row), ...(my >= n ? [row(l[my], my)] : [])); }; put('toprows', 10); put('allrows', 100); $('topnone').hidden = $('allnone').hidden = l.length > 0;
-  const m = Board.me; txt('ackills', m.p.toLocaleString('en-US')); txt('acbots', (m.k - m.p).toLocaleString('en-US')); txt('acdeaths', m.d.toLocaleString('en-US')); txt('acbest', m.b); txt('acrank', my < 0 ? 'Not ranked yet' : `#${my + 1} of ${l.length}`); txt('acname', set.name || 'no name yet');
+  const m = Board.me; txt('ackills', m.p.toLocaleString('en-US')); txt('acbots', (m.k - m.p).toLocaleString('en-US')); txt('acdeaths', m.d.toLocaleString('en-US')); txt('acbest', m.b); txt('acrank', my < 0 ? 'Not ranked yet' : `#${my + 1} of ${l.length}`); txt('acname', set.name || 'no name yet'); txt('actag', m.i ? Board.tag(m.i) : '');
 }
-const wearSkin = () => vm.skin(Skins.look()); Skins.on(wearSkin); if (Skins.look()) wearSkin(); Skins.ui({ draw: c => Art.picture(renderer, 'ak', 420, 130, c), sound: n => { Sfx.init(); Sfx.play(n, null, .6); }, user: () => { const n = typed(); if (nameWrong(n)) return ''; if (n !== set.name) { set.name = n; save(); Board.name(n); } return n; } });
-Board.on(() => { drawTop(); if (!playing && document.activeElement !== $('name')) nameNote(); }); drawTop(); nameNote(); Board.ready.then(() => { if (!nameWrong(set.name)) Board.name(set.name); drawTop(); nameNote(); });
+const wearSkin = () => vm.skin(Skins.look()); Skins.on(wearSkin); if (Skins.look()) wearSkin(); Skins.ui({ draw: c => Art.picture(renderer, 'ak', 420, 130, c), sound: n => { Sfx.init(); Sfx.play(n, null, .6); }, user: () => { const n = typed(); if (nameWrong(n)) return ''; if (renaming(n)) return Board.me.n; takeName(n); return n; } });
+Board.on(() => { if (!playing) myName(); drawTop(); if (!playing && document.activeElement !== $('name')) nameNote(); }); drawTop(); nameNote(); Board.ready.then(() => { myName(); drawTop(); nameNote(); });
 document.querySelectorAll('.topopen').forEach(b => b.onclick = () => { drawTop(); txt('acsaid', ''); $('accode').value = ''; $('ranks').hidden = false; $('ranksx').focus(); }); $('ranksx').onclick = () => { $('ranks').hidden = true; };
-$('accopy').onclick = async () => { const c = Board.code(); if (!c) return txt('acsaid', 'This browser cannot make an account code.'); let ok = false; try { await navigator.clipboard.writeText(c); ok = true; } catch {} if (!ok) { $('accode').value = c; $('accode').select(); } txt('acsaid', ok ? 'Copied. Paste it on your other computer. Keep it private: anyone with it can play as you.' : 'Select the code and copy it. Keep it private.'); };
-$('acuse').onclick = async () => { const ok = await Board.load($('accode').value); if (ok) { set.name = Board.me.n; $('name').value = set.name; save(); nameNote(); $('accode').value = ''; } txt('acsaid', ok ? 'Done. This browser now uses that account.' : 'That code does not work. Copy the whole thing and try again.'); };
+$('accopy').onclick = async () => { const c = Board.code(); if (!c) return txt('acsaid', 'This browser cannot make an account code.'); let ok = false; try { await navigator.clipboard.writeText(c); ok = true; Names.saved(); } catch {} if (!ok) { $('accode').value = c; $('accode').select(); } txt('acsaid', ok ? 'Copied. Paste it on your other computer. Keep it private: anyone with it can play as you.' : 'Select the code and copy it. Keep it private.'); };
+// using a code or a backup file. If another account in this browser has kills, it asks once more before replacing it
+let sureOf = '';
+async function useCode(text) {
+  const w = Board.peek(text); if (!w) { sureOf = ''; return txt('acsaid', 'That does not work. Copy the whole code, or pick the backup file.'); }
+  if (w.i !== Board.me.i && Board.me.k && sureOf !== text) { sureOf = text; $('accode').value = text; return txt('acsaid', `This browser already has the account ${Board.me.n}, with ${Board.me.k} ${Board.me.k === 1 ? 'kill' : 'kills'}. Save a backup of it first, or it is gone. To replace it with ${w.n}, press "Use this code".`); }
+  sureOf = ''; if (!await Board.load(text)) return txt('acsaid', 'That does not work. Copy the whole code, or pick the backup file.');
+  Names.saved(); set.name = Board.me.n; $('name').value = set.name; save(); nameNote(); drawTop(); $('accode').value = ''; txt('acsaid', `Done. This browser now uses the account ${Board.me.n}.`);
+}
+$('acuse').onclick = () => useCode($('accode').value); $('acsave').onclick = () => txt('acsaid', Names.save() ? 'Saved to your downloads. Keep the file private: anyone with it can play as you.' : 'This browser cannot make a backup.');
+$('acopen').onclick = () => $('acfile').click(); $('acfile').onchange = async () => { const f = $('acfile').files[0]; $('acfile').value = ''; if (!f) return; const code = f.size < 200000 ? (await f.text()).match(/WV1\.[\w.%\-]+/g) : null; useCode(code ? code.sort((a, b) => b.length - a.length)[0] : ''); };
 // game mode dropdown: the button shows the picked mode, the list holds the others
 { const btn = $('modeb'), list = $('modelist'), all = [...list.children], open = on => { list.hidden = !on; btn.setAttribute('aria-expanded', on); };
   const show = () => { const p = all.find(b => b.dataset.mode === set.mode) || all[0]; for (const t of ['b', 'span']) btn.querySelector(t).textContent = p.querySelector(t).textContent; for (const b of all) b.hidden = b === p; playLabel(); };
   btn.onclick = () => open(list.hidden); for (const b of all) b.onclick = () => { set.mode = b.dataset.mode; save(); btn.focus({ preventScroll: true }); show(); open(false); };
   $('modepick').addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) { btn.focus({ preventScroll: true }); open(false); } }); $('modepick').addEventListener('focusout', e => { if (e.relatedTarget && !$('modepick').contains(e.relatedTarget)) open(false); });
   addEventListener('pointerdown', e => { if (!$('modepick').contains(e.target)) open(false); }); show(); }
-$('form').addEventListener('submit', e => { e.preventDefault(); if (set.mode !== 'custom') return start(); if (nameNote(true)) { $('name').focus(); $('name').select(); } else if (!$('play').disabled) C.openNew(); }); $('resume').onclick = lock; $('shop').onclick = () => store(true); $('storex').onclick = () => store(false); document.querySelectorAll('#store [data-gun]').forEach(b => b.onclick = () => buy(b.dataset.gun)); $('quit').onclick = quit;
+$('form').addEventListener('submit', e => { e.preventDefault(); if (set.mode !== 'custom') return start(); if (!$('play').disabled && !nameStop()) { takeName(typed()); C.openNew(); } }); $('resume').onclick = lock; $('shop').onclick = () => store(true); $('storex').onclick = () => store(false); document.querySelectorAll('#store [data-gun]').forEach(b => b.onclick = () => buy(b.dataset.gun)); $('quit').onclick = quit;
 const sheet = $('settings'), openS = (on) => { sheet.hidden = !on; wait = null; drawBinds(); if (on) { $('sens').focus({ preventScroll: true }); recross(); } else if (document.activeElement) document.activeElement.blur(); }; document.querySelectorAll('.opens').forEach(b => b.onclick = () => openS(true)); $('closes').onclick = () => openS(false);
 // Live count in the menu, so people can check they are connected before anyone presses Play
 let linkDone = false; Net.ready.then(() => { linkDone = true; });

@@ -60,3 +60,16 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Files: `index.html`, `js/main.js`
 - **7 PM: A small lock next to the FPS when a Custom Game is locked.** As tall as the FPS text. Everyone in the game sees it, and it goes away when the map is unlocked.
   - Files: `index.html`, `js/main.js`, `js/custom.js`
+- **7 PM: Player tags.** Every account has a permanent tag like `#K7Q2XP`, made from its user ID. It stays the same when the name changes. Shown on the leaderboard, in the player lists, in Map Settings and under your username, not above heads.
+  - New file: `js/names.js`, proves which account a player has and makes the backup files.
+  - Files: `js/names.js`, `js/board.js`, `js/main.js`, `js/custom.js`, `js/webroom.js`, `js/net.js`, `index.html`, `README.md`
+- **7 PM: Rules for changing your username.** Once every 7 days, after confirming. You keep your rank, kills and skins, and your old name stays reserved for you for 30 days.
+  - A first name is only taken for good once you play with it, so typos cost nothing. Changing capitals, spaces or dots is always free.
+  - Files: `js/board.js`, `js/main.js`, `index.html`
+- **7 PM: Lookalike names are blocked.** 0 and O, 1, l and I, and similar foreign letters count as the same, so nobody can pose as "Joe" with "J0e".
+  - Files: `js/board.js`, `js/main.js`
+- **7 PM: Account backup files.** After your first few kills, the game offers a small backup file when you leave a match. "Not now" asks again 50 kills later. You can also save or open one under "Your account".
+  - Opening a backup asks first if this browser already has another account with kills.
+  - Files: `js/names.js`, `js/main.js`, `index.html`
+- **7 PM: Old backups and second computers no longer undo anything.** Before, an old account code could lower your kills for everyone or bring back your old name.
+  - Files: `js/board.js`

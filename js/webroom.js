@@ -9,7 +9,7 @@ const ICE = CONF.ice || [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stu
 const me = 'u' + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join(''), ID = /^u[0-9a-f]{12}$/;
 const now = () => performance.now(), GAP = 66, BEAT = 1500, GONE = 9000;
 const others = new Map(), links = new Map(), owner = new Map(); // people; direct links; which relay connection each person speaks from
-let code = '', heard = null; // the Custom Game this browser is in, and who listens to its messages
+let code = '', heard = null, hailed = null; // the Custom Game this browser is in, and who listens to its messages
 let mine = {}, seq = 0, view = null, ws = null, up = false, fail = '', back = 500, sendT = 0, relayAt = -1e9, relayT = 0, on = false;
 const lobby = {
   connected: () => up || [...links.values()].some(fine), why: () => fail,
@@ -22,6 +22,7 @@ const lobby = {
     for (const id of [...links.keys()]) hang(id); others.clear(); owner.clear(); tries.clear(); view = null; fail = ''; back = 500; const s = ws; ws = null; up = false; if (s) try { s.close(); } catch {} open();
   },
   post: m => code !== '' && relay({ ...m, t: 'c', id: me }), listen(f) { heard = f; },
+  hail: m => code === '' && relay({ ...m, t: 'i', id: me }), hailed(f) { hailed = f; }, // the public lobby: who is who, see js/names.js
 };
 const fine = l => !!l && !!l.dc && l.dc.readyState === 'open' && now() - l.heard < 3000;
 const relay = (m, uid) => { if (!ws || ws.readyState !== 1 || ws.bufferedAmount > 40000) return false; try { ws.send((uid ? DM(uid) : '') + JSON.stringify(m)); return true; } catch { return false; } };
@@ -53,7 +54,7 @@ function open() {
     const m = j.message; if (!m || typeof m !== 'object' || typeof m.id !== 'string' || !ID.test(m.id) || m.id === me) return;
     const u = owner.get(m.id); if (u && u !== j.uid) return; if (!u) { if (owner.size > 40) return; owner.set(m.id, j.uid); } // nobody can speak as somebody else
     if (code && document.hidden && now() - relayAt > BEAT) share(true); // browsers slow down timers in a hidden tab, so somebody waiting there answers when others speak
-    if (m.t === 'p') take(m); else if (m.t === 'c') { if (code && heard) heard(m); } else if (m.t === 'x') forget(m.id); else if (m.t === 's' && m.to === me) signal(m.id, m);
+    if (m.t === 'p') take(m); else if (m.t === 'c') { if (code && heard) heard(m); } else if (m.t === 'i') { if (!code && hailed) hailed(m); } else if (m.t === 'x') forget(m.id); else if (m.t === 's' && m.to === me) signal(m.id, m);
   };
   s.onclose = s.onerror = () => { clearTimeout(slowT); if (s !== ws) return; ws = null; up = false; fail = 'relay'; again(); };
 }
