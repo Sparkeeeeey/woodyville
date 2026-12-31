@@ -52,6 +52,9 @@ function open() {
   s.onclose = s.onerror = () => { if (ws !== s) return; ws = null; setTimeout(open, back + Math.random() * 1000); back = Math.min(60000, back * 2); };
 }
 G.Board = {
+  // for Custom Games (js/custom.js): sign something with this account, and check what another account signed
+  async sign(v) { return priv ? b64(await crypto.subtle.sign(SIG, priv, new TextEncoder().encode(JSON.stringify(['wg1', ...v])))) : ''; },
+  async check(i, v, s) { try { return /^[\w-]{86}$/.test(i) && /^[\w-]{86}$/.test(s) && await crypto.subtle.verify(SIG, await crypto.subtle.importKey('jwk', pub(i), ALG, true, ['verify']), raw(s), new TextEncoder().encode(JSON.stringify(['wg1', ...v]))); } catch { return false; } },
   me, on: f => subs.push(f), top: () => [...list.values()].filter(r => r.p > 0 && r.i !== me.i).concat(me.p ? [me] : []).sort((a, b) => b.p - a.p || a.d - b.d),
   kill(person, run) { me.k = Math.min(TOP, me.k + 1); if (person) me.p++; me.b = Math.max(me.b, Math.min(me.k, run | 0)); changed(); }, death() { me.d = Math.min(TOP, me.d + 1); changed(); },
   // taken by somebody else? Mine if I had it first

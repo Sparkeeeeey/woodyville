@@ -36,3 +36,19 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Files: `js/main.js`, `index.html`, `README.md`
 - **4 PM: Tuned Teams.** First to 30 kills wins (was 40), switching locks at 20 kills (was 30), and the timer is 8 minutes (was 5).
   - Files: `js/main.js`, `index.html`, `README.md`
+- **5 PM: Custom Game, private matches with a code.** A fourth option in the game mode dropdown. Pick the map (only Woodyville for now, already selected) and the mode, then send the 6-character code or the invite link.
+  - Join Game sits directly below the game mode selector: type the code, then press Enter or Join. An invite link fills in the code by itself.
+  - Clear messages when a code is wrong, or the game is full, locked, ended, or you were kicked.
+  - The map ends when everyone has left. Several Custom Games and the public lobby can run at the same time.
+  - Bot kills count for your account. Kills on people, deaths and points don't.
+  - New file: `js/custom.js`, the codes, settings, permissions, kicks and windows of Custom Games.
+  - Files: `js/custom.js`, `index.html`, `js/main.js`, `js/webroom.js`, `js/net.js`, `js/board.js`, `js/map.js`, `README.md`
+- **5 PM: Map Settings in the Esc menu, only in Custom Games.** Sits below Settings. The code, Copy code and Copy invite link are at the top of the menu.
+  - Turn each weapon on or off, set a player cap from 1 to 12 (10 at first), and turn bots on (off at first).
+  - Turn manual team changing and automatic reshuffling on or off, allow unbalanced teams such as 3v1, and lock the map.
+  - The creator can pick map admins, who can change the settings and kick players. Only the creator can kick admins. A kicked player can't rejoin that map.
+  - Terminate Match, for the creator only, ends the map for everyone after asking once more.
+  - Switch Teams also works in King of the Hill here, and with bots off. The public lobby keeps its old rules.
+  - Files: `js/custom.js`, `index.html`, `js/main.js`
+- **5 PM: Automatic updates keep the invite code.** The page used to drop it when it reloaded into a newer version.
+  - Files: `index.html`

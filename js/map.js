@@ -463,4 +463,5 @@ function build(scene) {
 }
 
 G.MAP = { name: 'Woodyville', bounds: { x0: -EX, x1: EX, z0: -EZ, z1: EZ }, boxes: B, spawns, zones, callouts, build };
+G.MAPS = { woodyville: G.MAP }; // every map a Custom Game can pick, by id
 }

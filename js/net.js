@@ -15,12 +15,17 @@ const ready = (async () => {
 G.Net = {
   ready, why: '', err: '',
   get online() { return playing && live(); },
+  // Custom Games: a channel of their own. Everybody in it, playing or not, and enter() to start playing there
+  get room() { return lobby ? lobby.code : ''; }, live, all: people,
+  async move(code) { await Promise.race([ready, wait(15000)]); if (!lobby) return false; lobby.move(code); for (let i = 0; i < 100 && !live(); i++) await wait(150); return live(); },
+  home() { if (lobby) lobby.move(''); }, post: m => !!lobby && lobby.post(m), listen: f => ready.then(() => lobby && lobby.listen(f)),
+  enter() { playing = true; }, trust: () => true, // trust: who counts as being in the match, see js/custom.js
   // for the menu: is this browser connected, how many have the page open, how many are in the match
   info() { return { settled: !!lobby, live: live() && !G.Net.err, here: people().length, playing: people().filter(inGame).length }; },
   async join(cap) {
     await G.Net.leave(); G.Net.why = '';
     await Promise.race([ready, wait(15000)]);
-    if (!lobby) { G.Net.why = 'blocked'; return false; }
+    if (!lobby) { G.Net.why = 'blocked'; return false; } lobby.move('');
     for (let i = 0; i < 130 && !live() && !G.Net.err; i++) await wait(250);
     if (!live()) { G.Net.why = G.Net.err ? 'blocked' : 'failed'; return false; }
     await wait(1000);                                   // let everyone already playing answer
@@ -29,6 +34,6 @@ G.Net = {
   },
   async leave() { const gone = Object.fromEntries(Object.keys(mine).map(k => [k, null])); mine = {}; if (playing && lobby) { playing = false; try { await lobby.presence(gone); } catch {} } playing = false; },
   send(patch) { for (const k in patch) if (patch[k] === null) delete mine[k]; else mine[k] = patch[k]; if (playing) lobby.presence(patch).catch(() => {}); },
-  peers() { if (!playing) return solo(); const l = people(); return l.some(p => p.sameTab) ? l : l.concat(solo()); },
+  peers() { if (!playing) return solo(); const l = people().filter(p => p.sameTab || G.Net.trust(p)); return l.some(p => p.sameTab) ? l : l.concat(solo()); },
 };
 }
