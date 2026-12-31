@@ -52,3 +52,7 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Files: `js/custom.js`, `index.html`, `js/main.js`
 - **5 PM: Automatic updates keep the invite code.** The page used to drop it when it reloaded into a newer version.
   - Files: `index.html`
+- **7 PM: Live player numbers next to the version on the home page.** It now reads like "Version fcd46522, newest | online: 5, playing: 2".
+  - Online is everyone who has the game open, playing is everyone in the public match. Updates every second, and is hidden while there is no connection.
+  - People in Custom Games are not counted, because those are private.
+  - Files: `index.html`, `js/main.js`

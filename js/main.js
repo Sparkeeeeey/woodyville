@@ -855,12 +855,14 @@ $('form').addEventListener('submit', e => { e.preventDefault(); if (set.mode !==
 const sheet = $('settings'), openS = (on) => { sheet.hidden = !on; wait = null; drawBinds(); if (on) { $('sens').focus({ preventScroll: true }); recross(); } else if (document.activeElement) document.activeElement.blur(); }; document.querySelectorAll('.opens').forEach(b => b.onclick = () => openS(true)); $('closes').onclick = () => openS(false);
 // Live count in the menu, so people can check they are connected before anyone presses Play
 let linkDone = false; Net.ready.then(() => { linkDone = true; });
+const COUNT = 1000; // how often the menu numbers are updated, in milliseconds
 function linkStatus() {
+  if (!playing && !Net.room) { const c = Net.info(); txt($('count'), c.live ? ` \u00a0|\u00a0 online: ${c.here}, playing: ${c.playing}` : ''); } // next to the version. Custom Games are on channels of their own, so they are not counted
   if (playing || $('play').disabled || aloneOk || Net.room) return; const n = Net.info(), el = $('status');
   if (n.live) { el.className = ''; txt(el, `Connected. ${n.here} ${n.here === 1 ? 'person has' : 'people have'} the game open, ${n.playing} in the match.`); }
   else if (linkDone && (!n.settled || Net.err)) { el.className = 'bad'; txt(el, WHY.blocked); } else { el.className = ''; txt(el, 'Connecting to online play'); }
 }
-setInterval(linkStatus, 1000);
+setInterval(linkStatus, COUNT);
 Bots.nav(); size(); menuCam(0); { // draw everything once now, so nothing has to load mid-fight
   const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); hid.forEach(o => o.visible = false); }
 $('load').remove(); requestAnimationFrame(frame);
