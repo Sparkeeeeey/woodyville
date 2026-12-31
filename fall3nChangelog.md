@@ -88,3 +88,11 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Only godofthisworld can kick, ban or mute the owner. Both can pick mods.
   - Closed a gap: a changed game could have aimed a kick or mute at a connection instead of an account to get around the ranks.
   - Files: `js/board.js`, `js/mods.js`, `js/custom.js`, `README.md`
+- **10 PM: The game now updates by itself for people who are playing too.** Before, it only updated on the home page, so anyone playing match after match stayed on an old version.
+  - A match is never cut off. A message says a new version is ready, the game updates on the end screen, and everyone goes straight back into the lobby with the same mode and bots. One click is needed to capture the mouse again.
+  - Alone in the lobby, it updates after a few seconds. A tab left in the background for 5 minutes updates too, and rejoins when it is opened again.
+  - Custom Games, the tutorial and the practice range are never interrupted. They update after leaving, because a Custom Game ends when everyone leaves at once.
+  - The game waits until the new page is really online before it reloads.
+  - Files: `index.html`, `js/main.js`, `README.md`
+- **10 PM: The link to the game stays the same when it updates.** Before, every update added a version like `?v=d099b952` to it. Old links that still have one keep working and are cleaned up when opened.
+  - Files: `index.html`

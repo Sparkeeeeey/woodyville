@@ -12,7 +12,7 @@ Static files only. GitHub Pages serves the `main` branch, so whatever is pushed 
 
 Uses three.js (MIT, in `lib/`).
 
-After changing any file, run `python3 stamp.py` here before pushing. It gives the build a new version so players update by themselves.
+After changing any file, run `python3 stamp.py` here before pushing. It gives the build a new version so players update by themselves. On the home page that happens within about 30 seconds, in a public match on the end screen, and in a Custom Game, the tutorial or the practice range after leaving.
 
 Recorded sounds live in `sounds/` and are listed in `FILES` at the top of the playback part of `js/sfx.js`. Laser reload: [Mixkit](https://mixkit.co) sound effects, Mixkit License. Sniper shot: "one use camera clic" by emmanuel, sound 16461 (file supplied by the site owner; check its license). Club swing and own death: cut from clips supplied by the site owner (source and license unknown). Kill sound: "hehe boi" by jomamacreams, sound 584419 (same note).
 

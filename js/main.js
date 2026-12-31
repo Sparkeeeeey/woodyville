@@ -151,7 +151,7 @@ function hostTick(dt) {
 let shownEnd = 0;
 function endScreen() {
   if (match.ph !== 'end') { shownEnd = 0; return; }
-  if (shownEnd === match.id) { $('endt').textContent = 'Next round in ' + Math.max(0, Math.ceil(match.left)); return; }
+  if (shownEnd === match.id) { $('endt').textContent = NEWER.v && !C.on ? 'Updating the game. You will be right back.' : 'Next round in ' + Math.max(0, Math.ceil(match.left)); return; }
   shownEnd = match.id; let win, txt;
   if (match.mode === 'ffa') { const l = leader(); win = l === me; txt = win ? 'You win' : l.name + ' wins'; }
   else { const [a, b] = match.sc, t = a > b ? 0 : 1; win = a !== b && me.team === t; txt = Math.floor(a) === Math.floor(b) ? 'Draw' : (me.team === t ? 'Your team wins' : 'Enemy team wins'); }
@@ -734,7 +734,7 @@ function menuCam(dt) {
 /* ---------- menu ---------- */
 let aloneOk = false;
 // One lobby for everyone: whoever is running the match decides the mode, an empty lobby uses your pick
-const lobbyMode = () => { const p = Net.peers().find(p => !p.sameTab && p.presence.m && RULES[p.presence.m.mode]); return C.on ? C.mode : p ? p.presence.m.mode : RULES[set.mode] ? set.mode : 'ffa'; };
+const lobbyMode = first => { const p = Net.peers().find(p => !p.sameTab && p.presence.m && RULES[p.presence.m.mode]); return C.on ? C.mode : p ? p.presence.m.mode : first || (RULES[set.mode] ? set.mode : 'ffa'); };
 const WHY = { blocked: 'This browser does not support online play. Try Chrome or Edge.', full: 'The lobby is full (12 players). Try again in a minute.', failed: 'Could not reach other players. Your network may block it: try another Wi-Fi or a phone hotspot, then refresh.' };
 // Everyone picks a name nobody else has
 const badName = n => !n ? 'Pick a username to play.' : n.length < 2 ? 'That is too short. Use at least 2 characters.' : !/^[\p{L}\p{N} _.\-]+$/u.test(n) || !/[\p{L}\p{N}]/u.test(n) ? 'Use letters, numbers, spaces, dots and dashes only.' : [...Bots.names, 'Player'].some(b => Board.like(b, n)) ? 'That name belongs to a bot. Pick another one.' : '';
@@ -749,21 +749,23 @@ const nameStop = () => { if (nameNote(true)) { $('name').focus(); $('name').sele
 const typed = () => $('name').value.replace(/\s+/g, ' ').trim().slice(0, 14);
 function nameNote(loud) { const n = typed(), w = nameWrong(n), show = w && (loud || n); const ask = renaming(n), old = Board.me.n; txt('namemsg', show ? w : !n ? 'Everyone needs their own name.' : ask ? `Change your name from ${old} to ${n}? You can do this once every 7 days. ${old} stays reserved for you for 30 days.` : Board.me.c ? ('This name is yours. Your tag is ' + Board.tag(Board.me.i)).replace(/ Your tag is $/, '') : 'This name is free. Press Play to make it yours.'); $('namemsg').className = show ? 'bad' : ''; $('rename').hidden = !ask; $('name').setAttribute('aria-invalid', !!show); return w; }
 const playLabel = () => { const c = set.mode === 'custom'; $('play').textContent = c ? 'Create game' : 'Play'; $('modenote').textContent = c ? 'You get a code to send to your friends. The game ends when everyone has left.' : 'One lobby for everyone. The first player in picks the mode.'; };
+let back = null; // set after an update between two matches: the mode and bots to go on with
 async function start(code) { // code: a Custom Game to join, '' for the one just made here, nothing for the public lobby
-  if (nameStop()) return; if (typeof code !== 'string' && Mods.why()) return C.said(Mods.why());
-  const b = $('play'); if (b.disabled) return; b.disabled = true; b.textContent = 'Joining'; Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); Sfx.play('ui', null); document.activeElement && document.activeElement.blur(); takeName(typed()); lock();
+  const again = back; back = null; if (nameStop()) return; if (typeof code !== 'string' && Mods.why()) return C.said(Mods.why());
+  const b = $('play'); if (b.disabled) return; b.disabled = true; b.textContent = 'Joining'; Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); Sfx.play('ui', null); document.activeElement && document.activeElement.blur(); takeName(typed()); if (!again) lock(); // browsers only hand over the mouse after a click
   const own = typeof code === 'string', why = own ? await C.enter(code) : '', on = own ? !why : await Net.join(CAP);
   if (why) { b.disabled = false; playLabel(); C.said(why); if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; return; }
   if (!on) txt('status', WHY[Net.why] || WHY.failed);
   if (!on && !aloneOk) { aloneOk = true; b.disabled = false; b.textContent = 'Play alone'; $('status').className = 'bad'; $('status').scrollIntoView({ block: 'nearest' }); if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; return; }
   aloneOk = false; $('status').className = ''; $('cnew').hidden = true;
-  for (const e of [...ents.values()]) drop(e); seen.clear(); evS = []; evH = []; host = false; hostGone = 0; joinT = Date.now(); taken.clear(); Object.assign(match, { id: 0, lb: 0, pk: [], bl: C.on ? C.bots : set.bots in SKILL ? set.bots : 'normal', mode: lobbyMode(), sc: [0, 0], ph: 'play', own: -1, z: 0, left: 0 }); lastZ = -1; T = 0; startT = 0; swapAt = -99; plan = null; evenT = evenN = 0; gunsOn = C.guns;
+  for (const e of [...ents.values()]) drop(e); seen.clear(); evS = []; evH = []; host = false; hostGone = 0; joinT = Date.now(); taken.clear(); Object.assign(match, { id: 0, lb: 0, pk: [], bl: C.on ? C.bots : again ? again.bl : set.bots in SKILL ? set.bots : 'normal', mode: lobbyMode(again && again.mode), sc: [0, 0], ph: 'play', own: -1, z: 0, left: 0 }); lastZ = -1; T = 0; startT = 0; swapAt = -99; plan = null; evenT = evenN = 0; gunsOn = C.guns;
   const c = [0, 0], cols = new Set(); for (const p of Net.peers()) if (!p.sameTab && p.presence.a) { c[p.presence.a[12] ? 1 : 0]++; cols.add(p.presence.c); }
   let col = 0; while (cols.has(col) && col < 7) col++;
   let side = c[0] > c[1] ? 1 : 0; if (match.mode === 'teams') { const ps = Net.peers().filter(p => !p.sameTab && p.presence.a && !p.presence.idle); side = split([{ id: 'me', t: null, w: Board.me.p }, ...ps.map(p => ({ id: p.peer, t: p.presence.a[12] ? 1 : 0, w: clamp(num(p.presence.t) | 0, 0, 999999) }))]).me; }
   me = mk('me', { mine: true, main: MAIN.includes(set.gun) ? set.gun : 'ak', name: set.name, color: col, team: side }); if (hero) hero.group.visible = false;
   storeOn = false; $('store').hidden = true; labels();
   playing = true; spawn(me); labels(); camY = me.y; document.body.className = C.on ? 'in custom' : 'in'; b.disabled = false; playLabel(); pause(!locked); say(RULES[match.mode].name, match.mode === 'ffa' ? `First to ${GOAL} kills on real players.` + (C.on ? '' : ' Bots only give points.') : 'Your team is blue, enemies are red. ' + (match.mode === 'teams' ? `First to ${RULES.teams.goal} kills.` : 'Hold the ring.'), 3.5);
+  if (again) { $('ptip').textContent = 'The game was updated. Click to keep playing.'; $('resume').focus({ preventScroll: true }); }
 }
 Art.onPop = (p, hex) => { const f = P.floorAt(p.x, p.y, p.z); fx.pop(p, hex, f < -5 ? p.y - 1 : f); Sfx.play('pop', p); };
 async function quit(quiet) { const real = playing && !tut; closeChat(); $('chatlog').textContent = ''; talk.clear(); playing = false; if (tut) endTut(); fallen = null; if (ghost) ghost.group.visible = false; storeOn = false; scoped = false; $('store').hidden = $('scope').hidden = $('charge').hidden = true; nades.length = 0; G.smokes.length = 0; nadeTick(1); match.pk = []; pickM.forEach(g => g.visible = false); for (const e of [...ents.values()]) drop(e); me = null; document.body.className = ''; for (const i of ['pause', 'dead', 'end', 'board', 'say', 'yard']) $(i).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; feed.textContent = ''; await Net.leave(); C.left(); if (real && quiet !== true) Names.remind(); }
@@ -920,5 +922,19 @@ Bots.nav(); size(); menuCam(0); { // draw everything once now, so nothing has to
   const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); hid.forEach(o => o.visible = false); }
 $('load').remove(); requestAnimationFrame(frame);
 for (const w of WN) Art.picture(renderer, w); // draw every gun once now, so nobody joining causes a hitch
-G.dbg = { split, noSwap, say2: t => pushH(['m', t]), zap: (v, n) => strike(me, v, n, 'body', 'ak', { x: v.x, y: v.y + 1, z: v.z }), hit: v => strike(me, v, 999, 'body', 'ak', { x: v.x, y: v.y + 1, z: v.z }), hurt: (e, n) => damage(e, n, 'x', 'body', 'ak'), hurtMe: () => damage(me, 999, me.id, 'body', 'nade'), ents, match, tick, step, start, set, look, keys, edge, cam, renderer, scene, get me() { return me; }, get host() { return host; }, lockOn() { locked = true; pause(false); }, input };
+// A new version while playing (see index.html): update on the end screen, then go straight back into the lobby
+const BACK = 'woodyville-back'; let toldV = '', overAt = 0, awayAt = 0;
+function renew() { try { sessionStorage.setItem(BACK, JSON.stringify({ t: Date.now(), mode: match.mode, bl: match.bl })); } catch {} NEWER.go(); }
+setInterval(() => {
+  if (!playing || tut || !NEWER.v) { overAt = awayAt = 0; return; }
+  if (toldV !== NEWER.v && !document.hidden) { toldV = NEWER.v; say('', C.on ? 'A new version is ready. You get it when you leave this game.' : 'A new version is ready. The game updates after this match.', 5); }
+  if (C.on) return; const t = Date.now();
+  awayAt = document.hidden ? awayAt || t : 0; overAt = match.ph === 'end' || ents.size < 2 ? overAt || t : 0; // alone, no match is running
+  if (overAt && t - overAt > 5000 || awayAt && t - awayAt > 300000) renew(); // time to read the result. A tab in the background does not see the match end
+}, 500);
+{ let b = null; try { b = JSON.parse(sessionStorage.getItem(BACK)); sessionStorage.removeItem(BACK); } catch {}
+  if (b && Math.abs(Date.now() - b.t) < 120000 && RULES[b.mode] && (b.bl === 'off' || b.bl in SKILL)) {
+    const go = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', go); Board.ready.then(() => { if (playing || $('play').disabled) return; back = { mode: b.mode, bl: b.bl }; start(); }); };
+    document.addEventListener('visibilitychange', go); go(); } }
+G.dbg = { split, noSwap, say2: t => pushH(['m', t]), zap: (v, n) => strike(me, v, n, 'body', 'ak', { x: v.x, y: v.y + 1, z: v.z }), hit: v => strike(me, v, 999, 'body', 'ak', { x: v.x, y: v.y + 1, z: v.z }), hurt: (e, n) => damage(e, n, 'x', 'body', 'ak'), hurtMe: () => damage(me, 999, me.id, 'body', 'nade'), ents, match, tick, step, start, renew, set, look, keys, edge, cam, renderer, scene, get me() { return me; }, get host() { return host; }, lockOn() { locked = true; pause(false); }, input };
 }
