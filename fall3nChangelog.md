@@ -73,3 +73,14 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Files: `js/names.js`, `js/main.js`, `index.html`
 - **7 PM: Old backups and second computers no longer undo anything.** Before, an old account code could lower your kills for everyone or bring back your old name.
   - Files: `js/board.js`
+- **8 PM: Scope multiplier.** A slider in Settings, below Mouse sensitivity, for how fast the mouse turns you while aiming. The same value for every weapon, from 0.10 to 2.00. 1 feels like before.
+  - Files: `js/main.js`, `index.html`
+- **8 PM: New crosshair window.** Opens from Settings, with a big live preview on light, dark and in-game backgrounds, while standing, moving, shooting, aiming or hitting someone. The options are sorted into groups.
+  - Save up to 12 crosshairs with names, and use, update, rename or delete them. Old share codes and the crosshair you have now keep working.
+  - Files: `js/main.js`, `index.html`
+- **8 PM: Mods for the public lobby.** The owner picks them in the game, by name or tag, under Mod tools in the Esc menu or under Your account.
+  - Mods can kick, ban or mute for 1 minute to 3 hours, undo that, set the bots, restart the match and switch the mode. Bots set by a mod stay until the next match.
+  - The owner can do this for any length and to mods too, can also kick and mute in every Custom Game they are in, and can't be kicked, banned or muted by anyone.
+  - OWNER and MOD badges in the player lists and in chat.
+  - New file: `js/mods.js`, the mod list, bans, mutes, match commands and the Mod tools window.
+  - Files: `js/mods.js`, `js/board.js`, `js/custom.js`, `js/net.js`, `js/names.js`, `js/main.js`, `index.html`, `README.md`

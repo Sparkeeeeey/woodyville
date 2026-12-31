@@ -67,14 +67,15 @@ async function learn(rs) {
 }
 
 /* ---------- passing the list around: say what I have, get what I am missing ---------- */
-let ws = null, back = 1500, askT = 0, owe = new Map(), oweT = 0;
+let side = () => {}, sideUp = () => {}, ws = null, back = 1500, askT = 0, owe = new Map(), oweT = 0;
 const post = m => { if (ws && ws.readyState === 1 && ws.bufferedAmount < 40000) try { ws.send(JSON.stringify({ b: 1, ...m })); } catch {} };
 const ask = () => { askT = Date.now(); post({ q: [...list.values()].sort((a, b) => b.p - a.p || b.k - a.k).slice(0, 200).map(r => [r.i.slice(0, 12), r.t]) }); };
 function pay() { oweT = 0; const a = [...owe.values()].slice(0, 8); for (const r of a) owe.delete(r.i); if (a.length) post({ r: a }); if (owe.size) oweT = setTimeout(pay, 700); }
 function open() {
   if (!URL_ || !C || ws) return; let s; try { s = new WebSocket(URL_ + '?announce=true'); } catch { return; } ws = s;
-  s.onopen = () => { back = 1500; ask(); };
+  s.onopen = () => { back = 1500; ask(); sideUp(); };
   s.onmessage = e => { let m; try { m = JSON.parse(e.data).message; } catch { return; } if (!m || m.b !== 1) return;
+    if (m.m && typeof m.m === 'object') side(m.m);
     if (Array.isArray(m.r)) { for (const r of m.r) if (r && owe.has(r.i) && r.t >= owe.get(r.i).t) owe.delete(r.i); learn(m.r); } // somebody else already sent it
     if (Array.isArray(m.q)) { const has = new Map(m.q.filter(Array.isArray).slice(0, 200)); let less = false; for (const r of list.values()) { const t = has.get(r.i.slice(0, 12)); if (t === undefined ? has.size < 200 : t < r.t) owe.set(r.i, r); } for (const [i, t] of has) { const r = [...list.values()].find(v => v.i.slice(0, 12) === i); if (!r || r.t < t) less = true; }
       if (owe.size && !oweT) oweT = setTimeout(pay, 200 + Math.random() * 1200); if (less && Date.now() - askT > 15000) setTimeout(ask, Math.random() * 1500); } };
@@ -90,6 +91,10 @@ G.Board = {
   async check(i, v, s) { try { return /^[\w-]{86}$/.test(i) && /^[\w-]{86}$/.test(s) && await crypto.subtle.verify(SIG, await crypto.subtle.importKey('jwk', pub(i), ALG, true, ['verify']), raw(s), new TextEncoder().encode(JSON.stringify(['wg1', ...v]))); } catch { return false; } },
   me, on: f => subs.push(f), top: () => [...list.values()].filter(r => r.p > 0 && r.i !== me.i).concat(me.p ? [me] : []).sort((a, b) => b.p - a.p || a.d - b.d),
   kill(person, run) { me.k = Math.min(TOP, me.k + 1); if (person) me.p++; me.b = Math.max(me.b, Math.min(me.k, run | 0)); changed(); }, death() { me.d = Math.min(TOP, me.d + 1); changed(); },
+  // the owner of the game, the only one who can pick mods: see js/mods.js, which also uses this channel for its own messages
+  owner: R && R.owner || 'pPQsFDqBgjUKX98q-IZb7B2H5hvcCB4bwqfl9bIBFVgG9PVDODWGgUCySNE5pthN3QPsQ7lGtQmqDKMOeTYa3Q', post, side(f, up) { side = f; sideUp = up; if (ws && ws.readyState === 1) up(); },
+  nameOf: i => i === me.i ? me.n : (list.get(i) || {}).n || 'Player', same: (a, b) => plain(a) === plain(b),
+  async find(v) { const t = '#' + v.replace('#', '').toUpperCase(), l = [...list.values()].filter(r => r.i !== me.i).concat(me.i ? [{ ...me }] : []); for (const r of l) tag(r.i); await tagQ; return l.filter(r => tag(r.i) === t || plain(r.n) && plain(r.n) === plain(v)).map(r => ({ i: r.i, n: r.n })); }, // everyone with this name or tag
   tag, like, clash, wait,
   name(n, free) { // take this name. False when it is too soon for another one
     n = String(n || '').slice(0, 14); if (!n || me.c && n === me.n) return !!n; if (wait(n, free)) return false; const t = Math.max(Date.now(), me.t + 1);

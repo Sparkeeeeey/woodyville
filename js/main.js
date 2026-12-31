@@ -4,7 +4,7 @@ let MAP = G.MAP, tut = null; // tut: the running tutorial, if any
 const { P, W, Art, Sfx, Net, Bots } = G, $ = id => document.getElementById(id), WN = ['ak', 'pistol', 'knife', 'sniper', 'shotgun'], MAIN = ['ak', 'sniper', 'shotgun'], AMMO = ['ak', 'sniper', 'shotgun', 'pistol'];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, rnd = Math.random, now = () => performance.now() / 1000;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), num = (v, d = 0) => Number.isFinite(v) ? v : d, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
-const Board = G.Board, Skins = G.Skins, Names = G.Names;
+const Board = G.Board, Skins = G.Skins, Names = G.Names, Mods = G.Mods;
 // Custom Games (js/custom.js): C.on while in one. Outside of them every gun is allowed and nothing here changes
 const C = G.Custom, can = w => !C.on || C.gun(w), armed = w => [w, ...MAIN, 'pistol', 'knife'].find(can), paid = () => !tut && !C.on; // armed: that gun, or the next best one that is allowed. paid: points and all-time kills count
 const COLORS = ['#d8452e', '#2f7fd6', '#f0a81e', '#8a4fd0', '#e8468f', '#18b3c4', '#f2f2ee', '#3b3f8f'];
@@ -15,7 +15,7 @@ const CAP = 12, HP = 100, SH = 50, DASH_CD = 9, DASHES = 2, REST = 8, REGEN = 3,
   MOST = 14, SKILL = { off: 0, easy: .2, normal: .48, hard: .8 }, HOP_STEP = .8, HOP_MAX = 7.2, SUPER = 12.9, SQUASH = .15, LEAP_CD = 0, TEAM = 20.4;
 
 /* ---------- settings ---------- */
-const set = { name: '', sens: 0.45, fov: 103, vol: 0.7, gfx: 'low', bots: 'normal', chat: 'on', gun: 'ak', bang: 4, mode: 'ffa', rMode: 'still', rN: 6, rSpeed: 'normal', rShoot: 'off', rHp: 'full', rBack: 'on', xType: 'cross', xColor: '#7dffb2', xSize: 7, xThick: 2, xGap: 3, xAlpha: 1, xOutW: 1, xOutC: '#000000', xMove: 'on', xDot: 'off', xDotSize: 3, xTall: 0, xRot: 0, xOuter: 'off', xOuterL: 4, xOuterG: 8, xHit: 'on', xHitC: '#ffffff', xHitS: 1, xAds: 4, xAdsC: '#ff4b2b', binds: {} };
+const set = { name: '', sens: 0.45, scopem: 1, fov: 103, vol: 0.7, gfx: 'low', bots: 'normal', chat: 'on', gun: 'ak', bang: 4, mode: 'ffa', rMode: 'still', rN: 6, rSpeed: 'normal', rShoot: 'off', rHp: 'full', rBack: 'on', xType: 'cross', xColor: '#7dffb2', xSize: 7, xThick: 2, xGap: 3, xAlpha: 1, xOutW: 1, xOutC: '#000000', xMove: 'on', xDot: 'off', xDotSize: 3, xTall: 0, xRot: 0, xOuter: 'off', xOuterL: 4, xOuterG: 8, xHit: 'on', xHitC: '#ffffff', xHitS: 1, xAds: 4, xAdsC: '#ff4b2b', binds: {} };
 try { Object.assign(set, JSON.parse(localStorage.getItem('roundhill') || '{}')); } catch {}
 delete set.skin;
 // crosshairs saved by older versions
@@ -93,13 +93,17 @@ function spawn(e) {
 const match = { id: 0, mode: 'ffa', left: 0, ph: 'play', z: 0, zt: 0, sc: [0, 0], own: -1, pk: [], bl: 'normal' };
 let evenT = 0, evenN = 0, evenBy = 0, host = false, hostGone = 0, acc = 0, evS = [], evH = [], seq = 1, joinT = 0; const seen = new Map();
 const pushS = a => { evS.push([seq++, ...a]); if (evS.length > 18) evS.shift(); }, pushH = a => { evH.push([seq++, ...a]); if (evH.length > 14) evH.shift(); };
-function fresh() { Object.assign(match, { id: match.id + 1, left: RULES[match.mode].time, ph: 'play', z: 0, zt: RULES.koth.move, sc: [0, 0], own: -1 }); if (match.mode === 'teams' && (!C.on || C.mix)) shuffle(); reset(); }
+function fresh() { Object.assign(match, { lb: 0, id: match.id + 1, left: RULES[match.mode].time, ph: 'play', z: 0, zt: RULES.koth.move, sc: [0, 0], own: -1 }); if (match.mode === 'teams' && (!C.on || C.mix)) shuffle(); reset(); }
 function reset() { nades.length = 0; G.smokes.length = 0; if (host) match.pk = []; for (const e of ents.values()) { e.kills = 0; e.deaths = 0; e.aids = 0; e.run = 0; e.powT = 0; if (e.mine) spawn(e); } $('end').hidden = true; feed.textContent = ''; evenBy = T + 5; if (playing) say(RULES[match.mode].name, match.mode === 'ffa' ? `First to ${GOAL} kills on real players.` + (C.on ? '' : ' Bots only give points.') : match.mode === 'teams' ? `First team to ${RULES.teams.goal} kills wins. Bots count too.` + (C.on && !C.mix ? '' : ' Teams are shuffled every round.') : 'Hold the ring. Most points in 5 minutes wins.', 3); }
 const leader = () => [...ents.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)[0];
 const humans = () => [...ents.values()].filter(e => !e.bot);
 // Bots belong to the match, not to one player: anyone can change them, whoever runs the match carries it out
 function setBots(v, tell = true) {
-  if (!(v in SKILL) || playing && C.on) return; set.bots = v; save(); if (!playing) return; if (host) useBots(v); else if (tell) pushH(['b', v]);
+  if (!(v in SKILL) || playing && C.on) return; if (playing && Net.online && Mods.staff()) return void Mods.cmd('bots', v); if (playing && match.lb) return say('', 'A mod set the bots for this match.', 2.2); set.bots = v; save(); if (!playing) return; if (host) useBots(v); else if (tell) pushH(['b', v]);
+}
+// a mod's command, carried out by whoever runs the match. False when that is somebody else
+function modRun(k, v) {
+  if (!host || !playing || tut || C.on) return false; if (k === 'bots' && v in SKILL) { match.lb = 1; useBots(v); } else if (k === 'restart') fresh(); else if (k === 'mode' && Object.hasOwn(RULES, v) && v !== match.mode) { match.mode = v; fresh(); } return true;
 }
 function useBots(v) { if (match.bl === v) return; match.bl = v; for (const e of ents.values()) if (e.bot && e.brain) e.brain.skill = SKILL[v]; botNews(); }
 function botNews() { say('', match.bl === 'off' ? 'Bots turned off' : 'Bots set to ' + match.bl, 2.2); }
@@ -463,7 +467,7 @@ function hear(peer, p) {
   for (const v of S) if (Array.isArray(v) && v[0] > s.n) { const e = ents.get(v[1]), wn = WN[v[2]]; if (!e || e.mine || !wn) continue; if (wn === 'knife') { e.model && e.model.melee(); Sfx.play('knife', e); } else shotFx(e, wn, { x: num(v[3]), y: num(v[4]), z: num(v[5]) }); }
   for (const v of H) if (Array.isArray(v) && v[0] > s.n) {
     if (v[1] === 'h') { const e = ents.get(v[2]); if (e && e.mine && e.life === v[7] && ents.has(v[3]) && can(String(v[6]))) damage(e, clamp(num(v[4]), 0, 400), v[3], String(v[5]), String(v[6])); }
-    else if (v[1] === 'b') { if (host && !C.on && v[2] in SKILL) useBots(v[2]); }
+    else if (v[1] === 'b') { if (host && !C.on && !match.lb && v[2] in SKILL) useBots(v[2]); }
     else if (v[1] === 'm') heardChat(peer, v[2]);
     else if (v[1] === 't') taken.add(v[2]);
     else if (v[1] === 'u') { const e = ents.get(v[2]); if (e && e.mine && e.alive && e.crouch) fling(e, TEAM); }
@@ -475,7 +479,7 @@ function hear(peer, p) {
 function takeMatch(m) {
   if (!m || typeof m !== 'object') return; if (!C.on && typeof m.bl === 'string' && m.bl in SKILL && m.bl !== match.bl) { const first = !match.id; match.bl = m.bl; if (!first) botNews(); }
   const id = m.id | 0, mode = C.on ? C.mode : Object.hasOwn(RULES, m.mode) ? m.mode : 'ffa', fresh = id !== match.id || mode !== match.mode; match.mode = mode;
-  Object.assign(match, { id, left: num(m.left), ph: m.ph === 'end' ? 'end' : 'play', z: clamp(m.z | 0, 0, MAP.zones.length - 1), zt: num(m.zt), sc: [num(m.sc && m.sc[0]), num(m.sc && m.sc[1])], own: num(m.own, -1), pk: (Array.isArray(m.pk) ? m.pk : []).slice(0, PICKS).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) });
+  Object.assign(match, { id, lb: m.lb ? 1 : 0, left: num(m.left), ph: m.ph === 'end' ? 'end' : 'play', z: clamp(m.z | 0, 0, MAP.zones.length - 1), zt: num(m.zt), sc: [num(m.sc && m.sc[0]), num(m.sc && m.sc[1])], own: num(m.own, -1), pk: (Array.isArray(m.pk) ? m.pk : []).slice(0, PICKS).filter(p => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite)) });
   if (fresh) { const tm = m.tm; if (tm && typeof tm === 'object' && Object.hasOwn(tm, me.id)) me.team = tm[me.id] ? 1 : 0; reset(); } // a new round can bring new teams
 }
 function sync(dt) {
@@ -504,7 +508,7 @@ function sync(dt) {
   }
   acc += dt; if (acc > .045) { acc = 0;
     const o = { n: set.name, r: me.run | 0, t: Board.me.p, g: Skins.look() || null, c: me.color, j: joinT, a: enc(me), s: evS.slice(), h: evH.slice(), idle: null };
-    if (host) { o.m = { id: match.id, mode: match.mode, left: r2(match.left), ph: match.ph, z: match.z, zt: r2(match.zt), sc: match.sc.map(r2), own: match.own, pk: match.pk, bl: match.bl }; if (plan && match.mode === 'teams' && T - planAt < 4) o.m.tm = plan; o.b = [...ents.values()].filter(e => e.bot).map(e => [e.id, e.ni, e.color, ...enc(e)]); }
+    if (host) { o.m = { id: match.id, mode: match.mode, left: r2(match.left), ph: match.ph, z: match.z, zt: r2(match.zt), sc: match.sc.map(r2), own: match.own, pk: match.pk, bl: match.bl, lb: match.lb ? 1 : 0 }; if (plan && match.mode === 'teams' && T - planAt < 4) o.m.tm = plan; o.b = [...ents.values()].filter(e => e.bot).map(e => [e.id, e.ni, e.color, ...enc(e)]); }
     Net.send(o); }
 }
 document.addEventListener('visibilitychange', () => { if (!playing) return; if (document.hidden && Net.online) { host = false; Net.send({ idle: 1, m: null, b: null }); } });
@@ -532,7 +536,7 @@ let unl = -9999;
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; if (!locked) { unl = performance.now(); for (const k in keys) keys[k] = false; if (playing && !storeOn && $('tutend').hidden && $('yard').hidden) pause(true); } else pause(false); });
 document.addEventListener('pointerlockerror', () => { if (!rawTry) noLock(); });
 const pause = on => { if (on) closeChat(); if (on && $('pause').hidden && playing) tip('patip'); $('pause').hidden = !on || !playing; if (on && playing) { swapShow(); C.pause(); } if (on) $('ptip').textContent = tut ? tut.range ? 'The practice range waits for you.' : 'The tutorial waits for you.' : 'The match keeps going while you are here.'; };
-document.addEventListener('mousemove', e => { if (!playing || !locked || !me.alive) return; const mx = clamp(e.movementX, -2000, 2000), my = clamp(e.movementY, -2000, 2000), k = set.sens * .07 * Math.PI / 180 / lerp(1, W[me.weapon].adsZoom || 1, me.ads); look.yaw -= mx * k; look.pitch = clamp(look.pitch - my * k, -1.5, 1.5); sway[0] += mx; sway[1] += my; });
+document.addEventListener('mousemove', e => { if (!playing || !locked || !me.alive) return; const mx = clamp(e.movementX, -2000, 2000), my = clamp(e.movementY, -2000, 2000), k = set.sens * .07 * Math.PI / 180 / lerp(1, W[me.weapon].adsZoom || 1, me.ads) * lerp(1, set.scopem, me.ads); look.yaw -= mx * k; look.pitch = clamp(look.pitch - my * k, -1.5, 1.5); sway[0] += mx; sway[1] += my; });
 const WHEEL = /^Wheel/;
 function press(c) { for (const a of actsOf(c)) {
   if (a === 'chat') { openChat(); continue; } if (a === 'bots' || a === 'addbot') { if (tut && tut.range) a === 'bots' ? yard(true) : tut.more(); continue; } if (a === 'scores') { board(true); continue; } if (a === 'ak' || a === 'pistol' || a === 'knife') { edge.weapon = a === 'ak' ? me.main : a; continue; } if (a === 'store') { store(true); continue; } if (a === 'last') { edge.weapon = me.last; continue; }
@@ -542,11 +546,11 @@ function release(c) { for (const a of actsOf(c)) { keys[a] = false; if (a === 's
 canvas.addEventListener('mousedown', e => { if (!playing) return; e.preventDefault(); if (chatOn) { closeChat(); return; } if (!locked) { lock(); return; } press('Mouse' + e.button); });
 /* ---------- chat: goes out with the hits and kills, to everyone in the match ---------- */
 let chatOn = false, chatAt = -9; const talk = new Map(), CHAT_N = 100, tidy = t => String(t).replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, CHAT_N);
-function openChat() { if (tut || !playing || chatOn) return; if (set.chat === 'off') return say('', 'Chat is off. Turn it on in Settings.', 2.2); chatOn = true; for (const k in keys) keys[k] = false; for (const k in edge) delete edge[k]; $('chat').classList.add('on'); $('chatin').hidden = false; $('chatin').value = ''; $('chatin').focus(); }
+function openChat() { if (tut || !playing || chatOn) return; if (Mods.hush()) return say('', Mods.hush(), 2.6); if (set.chat === 'off') return say('', 'Chat is off. Turn it on in Settings.', 2.2); chatOn = true; for (const k in keys) keys[k] = false; for (const k in edge) delete edge[k]; $('chat').classList.add('on'); $('chatin').hidden = false; $('chatin').value = ''; $('chatin').focus(); }
 function closeChat() { if (!chatOn) return; chatOn = false; $('chat').classList.remove('on'); $('chatin').hidden = true; $('chatin').blur(); }
-function chatLine(e, text) { if (set.chat === 'off') return; const li = document.createElement('li'), b = document.createElement('b'); b.textContent = e.name; b.style.color = css(e) === BLUE ? '#7db8f5' : '#ff8b78'; li.append(b, ' ' + text); $('chatlog').append(li); while ($('chatlog').children.length > 30) $('chatlog').firstChild.remove(); $('chatlog').scrollTop = 1e6; setTimeout(() => li.classList.add('old'), 12000); if (e !== me) Sfx.play('ui', null, 1.6); }
-function heardChat(id, text) { const e = ents.get(id), q = (talk.get(id) || []).filter(t => T - t < 6); if (!e || typeof text !== 'string' || q.length >= 5) return; talk.set(id, [...q, T]); text = tidy(text); if (text) chatLine(e, text); }
-$('chatin').addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); return closeChat(); } if (e.key === 'Tab') return e.preventDefault(); if (e.key !== 'Enter') return; e.preventDefault(); if (e.repeat) return; const t = tidy($('chatin').value); if (t && T - chatAt < .8) return; if (t) { chatAt = T; pushH(['m', t]); chatLine(me, t); } closeChat(); });
+function chatLine(e, text) { if (set.chat === 'off') return; const li = document.createElement('li'), b = document.createElement('b'); b.textContent = e.name; b.style.color = css(e) === BLUE ? '#7db8f5' : '#ff8b78'; const g = badgeOf(e); li.append(b, ...(g ? [badgeEl(g)] : []), ' ' + text); $('chatlog').append(li); while ($('chatlog').children.length > 30) $('chatlog').firstChild.remove(); $('chatlog').scrollTop = 1e6; setTimeout(() => li.classList.add('old'), 12000); if (e !== me) Sfx.play('ui', null, 1.6); }
+function heardChat(id, text) { const e = ents.get(id), q = (talk.get(id) || []).filter(t => T - t < 6); if (!e || typeof text !== 'string' || q.length >= 5 || Mods.muted(id)) return; talk.set(id, [...q, T]); text = tidy(text); if (text) chatLine(e, text); }
+$('chatin').addEventListener('keydown', e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Escape') { e.preventDefault(); return closeChat(); } if (e.key === 'Tab') return e.preventDefault(); if (e.key !== 'Enter') return; e.preventDefault(); if (e.repeat) return; const t = tidy($('chatin').value); if (t && T - chatAt < .8) return; if (t && Mods.hush()) say('', Mods.hush(), 2.6); else if (t) { chatAt = T; pushH(['m', t]); chatLine(me, t); } closeChat(); });
 $('chatin').addEventListener('blur', () => closeChat());
 addEventListener('mouseup', e => { if (playing && e.button > 2) e.preventDefault(); release('Mouse' + e.button); });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -554,7 +558,7 @@ let wheelAt = 0; addEventListener('wheel', e => { if (!playing || !locked || !e.
 addEventListener('keydown', e => {
   if (!$('yard').hidden) { if (!e.repeat && (e.code === 'Escape' || e.code === set.binds.bots)) { e.preventDefault(); yard(false); } return; }
   if (storeOn) { if (!e.repeat) { if (e.code === 'Digit1') buy('ak'); else if (e.code === 'Digit2') buy('sniper'); else if (e.code === 'Digit3') buy('shotgun'); else if (e.code === 'Escape' || e.code === set.binds.store) { e.preventDefault(); store(false); } } return; }
-  if (!playing || typing() || !$('settings').hidden || !$('mapset').hidden) return; if (free && e.code === 'Escape') { locked = false; pause(true); return; }
+  if (!playing || typing() || !$('settings').hidden || !$('mapset').hidden || !$('modwin').hidden) return; if (free && e.code === 'Escape') { locked = false; pause(true); return; }
   if (e.code !== 'Escape' && !/^F\d/.test(e.code) && (locked || e.code === 'Tab' && $('pause').hidden)) e.preventDefault(); if (e.repeat) return; if (locked || set.binds.scores === e.code) press(e.code);
 });
 addEventListener('keyup', e => release(e.code));
@@ -582,29 +586,29 @@ function buy(g) {
 function labels() { const n = a => keyName(set.binds[a]), g = me ? me.main : set.gun, L = [g, 'pistol', 'knife'], K = ['ak', 'pistol', 'knife']; document.querySelectorAll('#slots b').forEach((b, i) => { b.textContent = n(K[i]) + ' ' + W[L[i]].name; b.hidden = !can(L[i]) || !i && !MAIN.includes(g); }); $('nade').hidden = !can('nade'); $('storek').textContent = n('store') + ' Store'; }
 
 /* ---------- crosshair ---------- */
-function drawCross(cv, gap) {
-  const c = cv.getContext('2d'), k = Math.max(1, Math.round(devicePixelRatio || 1)), S = 240; if (cv.width !== S * k) cv.width = cv.height = S * k;
-  c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, S, S); c.translate(S / 2, S / 2); c.globalAlpha = set.xAlpha;
-  drawX(c, gap);
+function drawCross(cv, gap, s = set, S = 240) {
+  const c = cv.getContext('2d'), k = Math.max(1, Math.round(devicePixelRatio || 1)); if (cv.width !== S * k) cv.width = cv.height = S * k;
+  c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, S, S); c.translate(S / 2, S / 2); c.globalAlpha = s.xAlpha;
+  drawX(c, gap, s);
 }
 // Shapes are lists of rectangles [x, y, w, h, turn] and outlines [points or radius]; the outline colour is painted first, a little larger
-function drawX(c, gap) {
-  const t = set.xType, L = set.xSize, V = set.xTall || L, w = set.xThick, h = w / 2, o = set.xOutW, bars = [], paths = [];
+function drawX(c, gap, look0 = set) {
+  const t = look0.xType, L = look0.xSize, V = look0.xTall || L, w = look0.xThick, h = w / 2, o = look0.xOutW, bars = [], paths = [];
   const arms = (g, a, b) => { if (t === 'prong') for (const r of [0, 120, 240]) bars.push([-h, -g - a, w, a, r]); else { bars.push([g, -h, a, w], [-g - a, -h, a, w], [-h, g, w, b]); if (t !== 'tee') bars.push([-h, -g - b, w, b]); } };
-  const lined = /^(cross|tee|prong)$/.test(t); if (lined) arms(gap, L, V); if (lined && set.xOuter === 'on') arms(gap + (t === 'prong' ? L : Math.max(L, V)) + set.xOuterG, set.xOuterL, set.xOuterL);
+  const lined = /^(cross|tee|prong)$/.test(t); if (lined) arms(gap, L, V); if (lined && look0.xOuter === 'on') arms(gap + (t === 'prong' ? L : Math.max(L, V)) + look0.xOuterG, look0.xOuterL, look0.xOuterL);
   const x = L + gap, y = V + gap;
   if (t === 'circle') paths.push([x, y]); if (t === 'square') paths.push([[-x, -y], [x, -y], [x, y], [-x, y], 1]); if (t === 'chevron') paths.push([[-L, gap + V], [0, gap], [L, gap + V]]);
   if (t === 'brackets') for (const s of [-1, 1]) paths.push([[s * (x - Math.max(2, L * .5)), -y], [s * x, -y], [s * x, y], [s * (x - Math.max(2, L * .5)), y]]);
-  if (!lined && t !== 'none' && set.xOuter === 'on') { const g = set.xOuterG; for (const [a, b, p, q] of [[x + g, -h, set.xOuterL, w], [-x - g - set.xOuterL, -h, set.xOuterL, w], [-h, y + g, w, set.xOuterL], [-h, -y - g - set.xOuterL, w, set.xOuterL]]) bars.push([a, b, p, q]); }
-  if (set.xDot === 'on') { const d = set.xDotSize; bars.push([-d / 2, -d / 2, d, d, 0, 1]); }
-  c.rotate(set.xRot * Math.PI / 180); c.lineJoin = 'miter';
+  if (!lined && t !== 'none' && look0.xOuter === 'on') { const g = look0.xOuterG; for (const [a, b, p, q] of [[x + g, -h, look0.xOuterL, w], [-x - g - look0.xOuterL, -h, look0.xOuterL, w], [-h, y + g, w, look0.xOuterL], [-h, -y - g - look0.xOuterL, w, look0.xOuterL]]) bars.push([a, b, p, q]); }
+  if (look0.xDot === 'on') { const d = look0.xDotSize; bars.push([-d / 2, -d / 2, d, d, 0, 1]); }
+  c.rotate(look0.xRot * Math.PI / 180); c.lineJoin = 'miter';
   for (const pass of o > 0 ? [o, 0] : [0]) {
-    c.fillStyle = c.strokeStyle = pass ? set.xOutC : set.xColor;
+    c.fillStyle = c.strokeStyle = pass ? look0.xOutC : look0.xColor;
     for (const p of paths) { c.lineWidth = w + pass * 2; c.beginPath(); if (typeof p[0] === 'number') c.ellipse(0, 0, p[0], p[1], 0, 0, 7); else p.forEach((q, i) => q === 1 ? c.closePath() : i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1])); c.stroke(); }
     for (const [a, b, q, r, turn] of bars) { c.save(); if (turn) c.rotate(turn * Math.PI / 180); c.fillRect(a - pass, b - pass, q + pass * 2, r + pass * 2); c.restore(); }
   }
 }
-let crossG = -1; const recross = () => { crossG = -1; drawCross($('xprev'), set.xGap); const m = $('mark').style, d = $('dot').style; m.setProperty('--hit', set.xHitC); m.scale = set.xHitS; m.display = set.xHit === 'on' ? '' : 'none'; d.width = d.height = set.xAds + 'px'; d.margin = -set.xAds / 2 + 'px'; d.background = set.xAdsC; };
+let crossG = -1, prevG = -1, showSaved = () => {}; const recross = () => { crossG = prevG = -1; for (const i of ['mark', 'xmark']) { const m = $(i).style; m.setProperty('--hit', set.xHitC); m.scale = set.xHitS; m.display = set.xHit === 'on' ? '' : 'none'; } for (const i of ['dot', 'xadot']) { const d = $(i).style; d.width = d.height = set.xAds + 'px'; d.background = set.xAdsC; } $('dot').style.margin = -set.xAds / 2 + 'px'; showSaved(); };
 
 /* ---------- HUD ---------- */
 const feed = $('feed'), txt = (id, v) => { const e = typeof id === 'string' ? $(id) : id; v = String(v); if (e.textContent !== v) e.textContent = v; };
@@ -613,16 +617,17 @@ function marker(k) { const m = $('mark'); m.className = k; m.style.opacity = 1; 
 const hurts = [], hurtEl = [0, 1, 2, 3].map(() => { const i = document.createElement('i'); i.style.opacity = 0; $('hurt').append(i); return i; }); function hurtFrom(a) { hurts.push({ x: a.x, z: a.z, t: T }); if (hurts.length > 4) hurts.shift(); }
 // Always on screen: every player and their kills, Rows are reused, not rebuilt.
 function tagEl(t) { const e = document.createElement('em'); e.className = 'tag'; e.textContent = t; return e; }
+const badgeOf = e => e.bot || tut ? '' : e === me ? Mods.badge(Board.me.i) : Mods.tagless(e.id), badgeEl = t => { const b = tagEl(t); b.className = 'badge'; return b; };
 const idTag = e => e.bot || tut ? '' : e === me ? Board.tag(Board.me.i) : Names.tag(e.id); // the player tag: names can change, this never does
 const ROWS = [...Array(14)].map(() => { const li = document.createElement('li'), i = document.createElement('i'), n = document.createElement('span'), g = tagEl(''), k = document.createElement('b'); li.append(i, n, g, k); li.hidden = true; $('list').append(li); return { li, i, n, g, k }; });
 function drawList() {
   const l = [...ents.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || (a.id < b.id ? -1 : 1));
-  ROWS.forEach((r, x) => { const e = l[x]; r.li.hidden = !e; if (!e) return; const c = css(e); if (r.c !== c) r.i.style.background = r.c = c; txt(r.n, e.name + (e.bot ? ' (bot)' : e === me ? ' (you)' : '')); txt(r.g, e === me ? '' : idTag(e)); txt(r.k, e.kills); r.li.className = (e === me ? 'me' : '') + (e.bot ? ' bot' : ''); });
+  ROWS.forEach((r, x) => { const e = l[x]; r.li.hidden = !e; if (!e) return; const c = css(e); if (r.c !== c) r.i.style.background = r.c = c; txt(r.n, e.name + (e.bot ? ' (bot)' : e === me ? ' (you)' : '')); const bg = badgeOf(e); txt(r.g, bg || (e === me ? '' : idTag(e))); r.g.className = bg ? 'badge' : 'tag'; txt(r.k, e.kills); r.li.className = (e === me ? 'me' : '') + (e.bot ? ' bot' : ''); });
 }
 function board(on) { $('board').hidden = !on; if (on) drawBoard(); }
 function drawBoard() {
   const l = [...ents.values()].sort((a, b) => (sided() ? a.team - b.team : 0) || b.kills - a.kills || a.deaths - b.deaths);
-  $('rows').replaceChildren(...l.map(e => { const tr = document.createElement('tr'); if (e === me) tr.className = 'me'; for (const [v, c] of [[e.name, css(e)], [e.kills], [e.aids | 0], [e.deaths], [e.bot ? '' : (e === me ? Board.me.p : e.all | 0).toLocaleString('en-US')]]) { const td = document.createElement('td'); td.textContent = v; if (c) { const i = document.createElement('i'); i.style.background = c; td.prepend(i); td.append(tagEl(idTag(e))); const tt = titleOf(e.run); if (tt) { const s = document.createElement('small'); s.textContent = tt; td.append(s); } } tr.append(td); } return tr; }));
+  $('rows').replaceChildren(...l.map(e => { const tr = document.createElement('tr'); if (e === me) tr.className = 'me'; for (const [v, c] of [[e.name, css(e)], [e.kills], [e.aids | 0], [e.deaths], [e.bot ? '' : (e === me ? Board.me.p : e.all | 0).toLocaleString('en-US')]]) { const td = document.createElement('td'); td.textContent = v; if (c) { const i = document.createElement('i'); i.style.background = c; td.prepend(i); td.append(tagEl(idTag(e))); if (badgeOf(e)) td.append(badgeEl(badgeOf(e))); const tt = titleOf(e.run); if (tt) { const s = document.createElement('small'); s.textContent = tt; td.append(s); } } tr.append(td); } return tr; }));
   txt('bhead', RULES[match.mode].name + (Net.online ? ', online' : ', offline'));
 }
 const mm = $('map').getContext('2d'), mB = MAP.bounds, mS = 168 / Math.max(mB.x1 - mB.x0, mB.z1 - mB.z0), base = document.createElement('canvas'); {
@@ -745,14 +750,14 @@ const typed = () => $('name').value.replace(/\s+/g, ' ').trim().slice(0, 14);
 function nameNote(loud) { const n = typed(), w = nameWrong(n), show = w && (loud || n); const ask = renaming(n), old = Board.me.n; txt('namemsg', show ? w : !n ? 'Everyone needs their own name.' : ask ? `Change your name from ${old} to ${n}? You can do this once every 7 days. ${old} stays reserved for you for 30 days.` : Board.me.c ? ('This name is yours. Your tag is ' + Board.tag(Board.me.i)).replace(/ Your tag is $/, '') : 'This name is free. Press Play to make it yours.'); $('namemsg').className = show ? 'bad' : ''; $('rename').hidden = !ask; $('name').setAttribute('aria-invalid', !!show); return w; }
 const playLabel = () => { const c = set.mode === 'custom'; $('play').textContent = c ? 'Create game' : 'Play'; $('modenote').textContent = c ? 'You get a code to send to your friends. The game ends when everyone has left.' : 'One lobby for everyone. The first player in picks the mode.'; };
 async function start(code) { // code: a Custom Game to join, '' for the one just made here, nothing for the public lobby
-  if (nameStop()) return;
+  if (nameStop()) return; if (typeof code !== 'string' && Mods.why()) return C.said(Mods.why());
   const b = $('play'); if (b.disabled) return; b.disabled = true; b.textContent = 'Joining'; Sfx.init(); Sfx.volume(set.vol); Sfx.warm(); Sfx.play('ui', null); document.activeElement && document.activeElement.blur(); takeName(typed()); lock();
   const own = typeof code === 'string', why = own ? await C.enter(code) : '', on = own ? !why : await Net.join(CAP);
   if (why) { b.disabled = false; playLabel(); C.said(why); if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; return; }
   if (!on) txt('status', WHY[Net.why] || WHY.failed);
   if (!on && !aloneOk) { aloneOk = true; b.disabled = false; b.textContent = 'Play alone'; $('status').className = 'bad'; $('status').scrollIntoView({ block: 'nearest' }); if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; return; }
   aloneOk = false; $('status').className = ''; $('cnew').hidden = true;
-  for (const e of [...ents.values()]) drop(e); seen.clear(); evS = []; evH = []; host = false; hostGone = 0; joinT = Date.now(); taken.clear(); Object.assign(match, { id: 0, pk: [], bl: C.on ? C.bots : set.bots in SKILL ? set.bots : 'normal', mode: lobbyMode(), sc: [0, 0], ph: 'play', own: -1, z: 0, left: 0 }); lastZ = -1; T = 0; startT = 0; swapAt = -99; plan = null; evenT = evenN = 0; gunsOn = C.guns;
+  for (const e of [...ents.values()]) drop(e); seen.clear(); evS = []; evH = []; host = false; hostGone = 0; joinT = Date.now(); taken.clear(); Object.assign(match, { id: 0, lb: 0, pk: [], bl: C.on ? C.bots : set.bots in SKILL ? set.bots : 'normal', mode: lobbyMode(), sc: [0, 0], ph: 'play', own: -1, z: 0, left: 0 }); lastZ = -1; T = 0; startT = 0; swapAt = -99; plan = null; evenT = evenN = 0; gunsOn = C.guns;
   const c = [0, 0], cols = new Set(); for (const p of Net.peers()) if (!p.sameTab && p.presence.a) { c[p.presence.a[12] ? 1 : 0]++; cols.add(p.presence.c); }
   let col = 0; while (cols.has(col) && col < 7) col++;
   let side = c[0] > c[1] ? 1 : 0; if (match.mode === 'teams') { const ps = Net.peers().filter(p => !p.sameTab && p.presence.a && !p.presence.idle); side = split([{ id: 'me', t: null, w: Board.me.p }, ...ps.map(p => ({ id: p.peer, t: p.presence.a[12] ? 1 : 0, w: clamp(num(p.presence.t) | 0, 0, 999999) }))]).me; }
@@ -762,6 +767,7 @@ async function start(code) { // code: a Custom Game to join, '' for the one just
 }
 Art.onPop = (p, hex) => { const f = P.floorAt(p.x, p.y, p.z); fx.pop(p, hex, f < -5 ? p.y - 1 : f); Sfx.play('pop', p); };
 async function quit(quiet) { const real = playing && !tut; closeChat(); $('chatlog').textContent = ''; talk.clear(); playing = false; if (tut) endTut(); fallen = null; if (ghost) ghost.group.visible = false; storeOn = false; scoped = false; $('store').hidden = $('scope').hidden = $('charge').hidden = true; nades.length = 0; G.smokes.length = 0; nadeTick(1); match.pk = []; pickM.forEach(g => g.visible = false); for (const e of [...ents.values()]) drop(e); me = null; document.body.className = ''; for (const i of ['pause', 'dead', 'end', 'board', 'say', 'yard']) $(i).hidden = true; if (document.pointerLockElement) document.exitPointerLock(); free = locked = false; feed.textContent = ''; await Net.leave(); C.left(); if (real && quiet !== true) Names.remind(); }
+Mods.hook({ run: modRun, playing: () => playing && !tut, match: () => match, out: async why => { if (!playing) return; await quit(true); C.said(why); } }); // out: banned from the public lobby
 C.hook({ start, out: async why => { await quit(true); C.said(why); } }); // out: kicked, or the map has ended
 /* ---------- tutorial: see js/tutor.js for the course and its lessons ---------- */
 let course = null, soloDt = 0; const courses = new Map(); let coachAt = 0, wasGun = null;
@@ -810,7 +816,7 @@ tip('mtip'); setInterval(() => { if (!playing && !document.hidden) tip('mtip'); 
 const PARK = G.MAP, newHere = () => { $('tutnew').hidden = !!set.tut; };
 $('tutb').onclick = startTut; $('tutplay').onclick = async () => { await quit(); start(); }; $('tutagain').onclick = async () => { await quit(); startTut(); }; $('tutmenu').onclick = quit; newHere();
 const bind = (id, k, f) => { const e = $(id); e.value = set[k]; const o = e.parentElement.querySelector('output'), show = () => { if (o) o.textContent = set[k]; }; show(); e.addEventListener('input', () => { set[k] = e.type === 'range' || e.type === 'number' ? num(+e.value, set[k]) : e.value; show(); save(); f && f(); }); };
-bind('sens', 'sens'); bind('fov', 'fov'); bind('vol', 'vol', () => Sfx.volume(set.vol)); for (const id of ['bots', 'botsp']) $(id).addEventListener('change', e => { setBots(e.target.value); showBots(); e.target.blur(); }); function showBots() { const v = playing ? match.bl : set.bots; for (const id of ['bots', 'botsp']) if (document.activeElement !== $(id)) $(id).value = v; } showBots(); setInterval(showBots, 500);
+set.scopem = clamp(num(+set.scopem, 1), .1, 2); bind('sens', 'sens'); bind('scopem', 'scopem'); bind('fov', 'fov'); bind('vol', 'vol', () => Sfx.volume(set.vol)); for (const id of ['bots', 'botsp']) $(id).addEventListener('change', e => { setBots(e.target.value); showBots(); e.target.blur(); }); function showBots() { const v = playing ? match.bl : set.bots; for (const id of ['bots', 'botsp']) if (document.activeElement !== $(id)) $(id).value = v; } showBots(); setInterval(showBots, 500);
 // sounds: pick how guns sound on your side, and try every sound in the game
 { Sfx.gun = set.bang; const hear = () => { Sfx.init(); Sfx.volume(set.vol); }, shots = $('bangs'), mark = () => [...shots.children].forEach((b, i) => { b.classList.toggle('on', i === Sfx.gun); b.setAttribute('aria-pressed', i === Sfx.gun); });
   Sfx.guns.forEach((g, i) => { const b = document.createElement('button'), n = document.createElement('b'), p = document.createElement('span'); b.type = 'button'; n.textContent = (i + 1) + ' ' + g.name; p.textContent = g.about; b.append(n, p); b.onclick = () => { hear(); Sfx.gun = set.bang = i; save(); mark(); Sfx.warm(); [0, 200, 400].forEach(t => setTimeout(() => Sfx.play('ak', null), t)); }; shots.append(b); }); mark();
@@ -825,9 +831,35 @@ function putCross(o) { for (const k of XK) if (o[k] !== undefined) { const e = $
 const LOOKS = { Classic: {}, Dot: { xType: 'none', xDot: 'on', xDotSize: 4 }, 'Tiny cross': { xSize: 3, xGap: 2, xThick: 2, xMove: 'off', xColor: '#ffffff' }, 'Big cross': { xSize: 14, xGap: 6, xThick: 3 }, Circle: { xType: 'circle', xSize: 9, xDot: 'on', xDotSize: 2, xColor: '#4de1ff' }, 'X mark': { xType: 'cross', xRot: 45, xSize: 6, xGap: 4, xColor: '#ff6bd6' }, 'Double lines': { xSize: 6, xGap: 3, xOuter: 'on', xOuterL: 3, xOuterG: 5 }, 'Three prong': { xType: 'prong', xSize: 9, xGap: 4, xColor: '#ffe14d' } };
 for (const n in LOOKS) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.onclick = () => putCross({ ...XBASE, ...LOOKS[n] }); $('looks').append(b); }
 $('xrand').onclick = () => { const r = (a, b) => a + (rnd() * (b - a + 1) | 0), one = l => l[rnd() * l.length | 0]; putCross({ ...XBASE, xType: one(['cross', 'cross', 'tee', 'prong', 'circle', 'square', 'chevron', 'brackets']), xColor: '#' + new THREE.Color().setHSL(rnd(), 1, .6).getHexString(), xSize: r(3, 12), xThick: r(1, 4), xGap: r(1, 8), xRot: one([0, 0, 0, 45]), xDot: one(['on', 'off']), xDotSize: r(2, 5), xOuter: one(['on', 'off', 'off']), xOutW: r(0, 2) }); };
-$('xcopy').onclick = async () => { const s = 'RH1;' + XK.map(k => set[k]).join(';'); $('xcode').value = s; $('xcode').select(); let ok = false; try { await navigator.clipboard.writeText(s); ok = true; } catch {} txt('xsaid', ok ? 'Copied. Send it to a friend.' : 'Select the code and copy it.'); };
-$('xuse').onclick = () => { const p = $('xcode').value.trim().split(';'); if (p[0] !== 'RH1' || p.length !== XK.length + 1) { txt('xsaid', 'That is not a crosshair code.'); return; } putCross(Object.fromEntries(XK.map((k, i) => [k, p[i + 1]]))); txt('xsaid', 'Crosshair loaded.'); };
+const crossCode = () => 'RH1;' + XK.map(k => set[k]).join(';'), readCross = c => { const p = String(c).trim().split(';'); return p[0] !== 'RH1' || p.length !== XK.length + 1 ? null : Object.fromEntries(XK.map((k, i) => [k, $(k).type === 'range' ? num(+p[i + 1], +XBASE[k]) : p[i + 1]])); };
+$('xcopy').onclick = async () => { const s = crossCode(); $('xcode').value = s; $('xcode').select(); let ok = false; try { await navigator.clipboard.writeText(s); ok = true; } catch {} txt('xsaid', ok ? 'Copied. Send it to a friend.' : 'Select the code and copy it.'); };
+$('xuse').onclick = () => { const o = readCross($('xcode').value); if (!o) { txt('xsaid', 'That is not a crosshair code.'); return; } putCross(o); txt('xsaid', 'Crosshair loaded.'); };
 document.querySelectorAll('#swatch button').forEach(b => { b.style.background = b.dataset.c; b.onclick = () => { set.xColor = $('xColor').value = b.dataset.c; save(); recross(); }; });
+/* ---------- the crosshair window: a live preview, and saved crosshairs ---------- */
+{ const MAX = 12, saved = set.xSaved = (Array.isArray(set.xSaved) ? set.xSaved : []).filter(v => v && typeof v.n === 'string' && readCross(v.c)).slice(0, MAX), named = v => v.replace(/\s+/g, ' ').trim().slice(0, 14);
+  let using = -1, naming = -1, sure = -1, sureT = 0, drawnS = '', back = 'split', act = 'stand', t0 = 0;
+  const btn = (t, f, c = '') => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.className = c; b.onclick = f; return b; };
+  showSaved = () => { // rows are only built again when something about them changed
+    const now = crossCode(); if (using < 0 || !saved[using]) using = saved.findIndex(v => v.c === now); const changed = using >= 0 && saved[using].c !== now, key = JSON.stringify([saved, using, naming, sure, changed]); if (key === drawnS) return; drawnS = key;
+    $('xnone').hidden = saved.length > 0; $('xsave').disabled = saved.length >= MAX;
+    $('xlist').replaceChildren(...saved.map((v, i) => { const li = document.createElement('li');
+      if (naming === i) { const e = document.createElement('input'), ok = () => { const n = named(e.value); if (naming !== i) return; if (n) v.n = n; naming = -1; save(); showSaved(); }; e.type = 'text'; e.maxLength = 14; e.value = v.n; e.setAttribute('aria-label', 'New name'); e.onkeydown = q => { if (q.key === 'Enter' && !q.isComposing) ok(); }; li.append(e, btn('OK', ok)); return li; }
+      const u = btn('', () => { using = i; naming = sure = -1; putCross(readCross(v.c)); recross(); txt('xsaid', ''); }, 'use' + (using === i ? ' on' : '')), cv = document.createElement('canvas'), n = document.createElement('span'); n.textContent = v.n; u.append(cv, n); u.setAttribute('aria-pressed', using === i); const o = readCross(v.c); drawCross(cv, o.xGap, o, 60); li.append(u);
+      if (using === i && changed) li.append(btn('Update', () => { v.c = crossCode(); save(); showSaved(); }));
+      li.append(btn('Rename', () => { naming = i; sure = -1; showSaved(); const e = $('xlist').querySelector('input'); e.focus(); e.select(); }), btn(sure === i ? 'Sure?' : 'Delete', () => { clearTimeout(sureT); if (sure === i) { saved.splice(i, 1); sure = naming = -1; using = using === i ? -1 : using > i ? using - 1 : using; save(); } else { sure = i; naming = -1; sureT = setTimeout(() => { sure = -1; showSaved(); }, 4000); } showSaved(); }, sure === i ? 'sure' : '')); return li; }));
+  };
+  const add = () => { if (saved.length >= MAX) return; saved.push({ n: named($('xname').value) || 'Crosshair ' + (saved.length + 1), c: crossCode() }); using = saved.length - 1; naming = sure = -1; $('xname').value = ''; save(); showSaved(); };
+  $('xsave').onclick = add; $('xname').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) add(); };
+  const pick = (id, f) => { for (const b of $(id).children) b.onclick = () => { f(b.dataset.v); mark(); }; }, mark = () => { for (const [id, v] of [['xback', back], ['xact', act]]) for (const b of $(id).children) { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } $('xbox').className = back; $('xpic').hidden = back !== 'game'; };
+  let shot = false; const photo = () => { if (shot) return; shot = true; const w = 760, h = 480, c = new THREE.PerspectiveCamera(baseFov() * h / innerHeight, w / h, .05, 200), z = PARK.zones[0], rt = new THREE.WebGLRenderTarget(w, h), old = renderer.getRenderTarget(), px = new Uint8Array(w * h * 4); // a picture of the map, at the size things have in a match
+    rt.texture.encoding = THREE.sRGBEncoding; c.position.set(z.x + 9, 1.6, z.z + 5); c.lookAt(z.x, 1.2, z.z); renderer.setRenderTarget(rt); renderer.render(scene, c); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); renderer.setRenderTarget(old); rt.dispose(); const x = $('xpic').getContext('2d'), im = x.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4); x.putImageData(im, 0, 0); };
+  pick('xback', v => { back = v; if (v === 'game') photo(); }); pick('xact', v => { act = v; t0 = now(); prevG = -1; }); mark();
+  const live = () => { if ($('xwin').hidden) return; requestAnimationFrame(live); // the gap follows the real spread of the AK, the same sum as in a match
+    const t = now() - t0, w = W.ak, e = { vx: act === 'move' ? w.run * (.5 - .5 * Math.cos(t * 2.4)) : 0, vz: 0, bloom: act === 'shoot' ? t % 2.4 < 1.4 ? Math.min(w.maxBloom, Math.ceil(t % 2.4 / w.gap) * w.bloom) : 0 : 0, ground: true, crouch: false, ads: 0 };
+    const gap = Math.round(set.xGap + (set.xMove === 'on' ? clamp(spreadOf(e, w) / (baseFov() * Math.PI / 180) * innerHeight, 0, 80) * .8 : 0)); if (gap !== prevG) { prevG = gap; drawCross($('xprev'), gap); }
+    $('xprev').style.opacity = act === 'aim' ? 0 : 1; $('xadot').hidden = act !== 'aim'; $('xmark').style.opacity = act === 'hit' && t % .8 < .3 ? 1 : 0; };
+  const openX = on => { $('xwin').hidden = !on; naming = sure = -1; if (on) { txt('xsaid', ''); $('xwin').firstElementChild.scrollTop = 0; t0 = now(); recross(); live(); $('xdone').focus({ preventScroll: true }); } else $('xopen').focus({ preventScroll: true }); };
+  $('xopen').onclick = () => openX(true); $('xdone').onclick = () => openX(false); addEventListener('keydown', e => { if (e.code === 'Escape' && !$('xwin').hidden) { e.preventDefault(); e.stopImmediatePropagation(); openX(false); } }, true); }
 // key remapping: click a row, press anything. A key already in use swaps places.
 let wait = null, dashKey = 'E', nadeKey = 'G';
 function drawBinds() {

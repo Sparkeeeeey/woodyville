@@ -10,7 +10,7 @@ async function hail(ask) { // say who I am, and maybe ask the others
   if (!proof || proof[0] !== Board.me.i || peer !== me.peer) { const i = Board.me.i, z = await Board.sign(['id', 'lobby', me.peer]); if (!z) return; proof = [i, z]; peer = me.peer; }
   Net.hail({ w: proof, ...(ask ? { q: 1 } : {}) });
 }
-Net.hailed(async m => {
+Net.listenHail(async m => {
   if (m.q && Net.online && !later) { const t = said + 1500 - performance.now(); if (t <= 0) hail(); else later = setTimeout(() => { later = 0; hail(); }, t); }
   const w = m.w, n = tries.get(m.id) | 0; if (!Array.isArray(w) || who.get(m.id) === w[0] || n > 7) return; tries.set(m.id, n + 1);
   if (await Board.check(w[0], ['id', 'lobby', m.id], w[1])) who.set(m.id, w[0]);

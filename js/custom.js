@@ -4,6 +4,7 @@
 //   s  the settings, signed by the creator or an admin. The newest one counts
 //   x  a kick, signed by whoever did it. Kicked accounts are ignored by everyone else
 //   e  the end of the map, signed by the creator
+//   q  a mute, only signed by the owner of Woodyville (Board.owner), who can also kick anybody and can't be kicked
 // Everyone also signs their own connection, so an account cannot be borrowed. js/main.js only asks simple questions: is this gun allowed, what is the cap?
 window.G = window.G || {};
 {
@@ -24,25 +25,26 @@ async function codeOf(owner, salt) { // slow on purpose: finding another account
   const k = await crypto.subtle.importKey('raw', bytes(owner), 'PBKDF2', false, ['deriveBits']), b = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes('woodyville-game ' + salt), iterations: 100000 }, k, 64));
   let n = 0n, c = ''; for (const x of b) n = n * 256n + BigInt(x); for (let i = 0; i < 6; i++) { c += ABC[Number(n % 31n)]; n /= 31n; } return c;
 }
-const body = r => r.k === 'g' ? ['g', r.c, r.o, r.n, r.m, r.d, r.a, r.v] : r.k === 's' ? ['s', r.c, r.b, r.t, ...SETS.map(k => r[k])] : r.k === 'x' ? ['x', r.c, r.b, r.w] : ['e', r.c, r.b];
+const body = r => r.k === 'g' ? ['g', r.c, r.o, r.n, r.m, r.d, r.a, r.v] : r.k === 's' ? ['s', r.c, r.b, r.t, ...SETS.map(k => r[k])] : r.k === 'x' ? ['x', r.c, r.b, r.w] : r.k === 'q' ? ['q', r.c, r.b, r.w, r.t, r.u] : ['e', r.c, r.b];
 const signed = async r => ({ ...r, z: await Board.sign(body(r)) }), bit = v => v === 0 || v === 1, acc = v => typeof v === 'string' && ACC.test(v);
 const shape = r => acc(r.z) && (r.k === 'g' ? acc(r.o) && typeof r.n === 'string' && r.n.length <= 20 && Object.hasOwn(G.MAPS, r.m) && MODES.includes(r.d) && Array.isArray(r.a) && r.a.length <= 64 && r.a.every(acc) && Number.isSafeInteger(r.v) && r.v > 0
   : r.k === 's' ? acc(r.b) && Number.isSafeInteger(r.t) && r.t > 0 && Array.isArray(r.w) && r.w.length === GUNS.length && r.w.every(bit) && r.w.slice(0, 5).includes(1) && Number.isInteger(r.p) && r.p >= 1 && r.p <= MOST && BOTS.includes(r.o) && [r.q, r.r, r.u, r.l].every(bit)
-  : r.k === 'x' ? acc(r.b) && acc(r.w) : r.k === 'e' && acc(r.b));
+  : r.k === 'x' ? acc(r.b) && acc(r.w) : r.k === 'q' ? acc(r.b) && acc(r.w) && Number.isSafeInteger(r.t) && r.t > 0 && Number.isSafeInteger(r.u) && r.u >= 0 : r.k === 'e' && acc(r.b));
 const mine = () => game && game.proof ? game.proof[0] : '', owner = i => !!game && !!game.g && game.g.o === i, boss = i => owner(i) || !!game && !!game.g && game.g.a.includes(i);
-const may = (by, who) => owner(by) ? !owner(who) : boss(by) && !boss(who); // who can kick whom
-const banned = i => !owner(i) && [...game.kicks.values()].some(r => r.w === i);
-const all = () => [game.g, ...(game.s.k ? [game.s] : []), ...game.kicks.values(), ...(game.end ? [game.end] : [])].filter(Boolean);
+const god = i => i === Board.owner, may = (by, who) => god(who) ? false : god(by) ? true : owner(by) ? !owner(who) : boss(by) && !boss(who); // who can kick whom
+const banned = i => !god(i) && [...game.kicks.values()].some(r => r.w === i && (god(r.b) || !owner(i)));
+const all = () => [game.g, ...(game.s.k ? [game.s] : []), ...game.kicks.values(), ...game.mutes.values(), ...(game.end ? [game.end] : [])].filter(Boolean);
 async function take(r) { // one record from anybody, me included. True when it is real, allowed and new
   const q = game; if (!q || !r || typeof r !== 'object' || r.c !== q.code || !shape(r)) return false; let old;
   if (r.k === 'g') { old = q.g; if (old ? r.o !== old.o || r.n !== old.n || r.m !== old.m || r.d !== old.d || r.v < old.v || r.v === old.v && r.z <= old.z : ++q.tests > 20 || await codeOf(r.o, r.n) !== q.code) return false; }
   else if (!q.g) return false;
   else if (r.k === 's') { old = q.sets.get(r.b); if (!boss(r.b) || old && old.t >= r.t || r.t > (owner(r.b) ? 9e15 : 1e15)) return false; } // the creator can always go higher than an admin
   else if (r.k === 'x') { if (!may(r.b, r.w) || q.kicks.has(r.b + r.w) || q.kicks.size > 300) return false; }
+  else if (r.k === 'q') { old = q.mutes.get(r.w); if (!god(r.b) || god(r.w) || old && old.t >= r.t || q.mutes.size > 300) return false; }
   else if (!owner(r.b) || q.end) return false;
   if (!await Board.check(r.k === 'g' ? r.o : r.b, body(r), r.z) || q !== game) return false;
   if (r.k === 'g') { q.g = r; for (const b of q.sets.keys()) if (!boss(b)) q.sets.delete(b); for (const [k, x] of q.kicks) if (!may(x.b, x.w)) q.kicks.delete(k); }
-  else if (r.k === 's') q.sets.set(r.b, r); else if (r.k === 'x') q.kicks.set(r.b + r.w, r); else q.end = r;
+  else if (r.k === 's') q.sets.set(r.b, r); else if (r.k === 'x') q.kicks.set(r.b + r.w, r); else if (r.k === 'q') q.mutes.set(r.w, r); else q.end = r;
   q.s = BASE; for (const s of q.sets.values()) if (s.t > q.s.t || s.t === q.s.t && s.z > q.s.z) q.s = s; return true;
 }
 
@@ -70,13 +72,14 @@ const change = patch => act(async q => boss(mine()) ? [await signed({ k: 's', c:
 async function listOf(q, a) { const b = mine(), rs = []; if (q.s.k && q.s.b !== b) rs.push(await signed({ ...q.s, b, t: q.s.t + 1 })); for (const x of q.kicks.values()) if (x.b !== b) rs.push(await signed({ ...x, b })); rs.push(await signed({ ...q.g, a, v: q.g.v + 1 })); return rs; }
 const admin = (i, on) => act(async q => owner(mine()) && !owner(i) ? listOf(q, on ? [...new Set([...q.g.a, i])] : q.g.a.filter(v => v !== i)) : []);
 const kick = i => act(async q => !may(mine(), i) ? [] : [...(q.g.a.includes(i) ? await listOf(q, q.g.a.filter(v => v !== i)) : []), await signed({ k: 'x', c: q.code, b: mine(), w: i })]);
+const mute = (i, ms) => act(async q => god(mine()) && !god(i) ? [await signed({ k: 'q', c: q.code, b: mine(), w: i, t: Math.max(Date.now(), (q.mutes.get(i) || { t: 0 }).t + 1), u: ms >= 9e15 ? ms : Date.now() + ms })] : []);
 const end = () => act(async q => owner(mine()) ? [await signed({ k: 'e', c: q.code, b: mine() })] : []);
 
 /* ---------- opening, joining, leaving ---------- */
 Net.trust = p => !game || game.who.has(p.peer) && !banned(game.who.get(p.peer));
 const members = () => Net.all().filter(p => p.presence && p.presence.a && (p.sameTab || Net.trust(p))), others = () => members().filter(p => !p.sameTab);
 async function open(code) {
-  over = null; clearTimeout(overT); const q = game = { code, g: null, s: BASE, sets: new Map(), kicks: new Map(), end: null, who: new Map(), names: new Map(), tries: new Map(), told: new Map(), asked: new Map(), proof: null, tests: 0, why: '', in: false, at: 0, snap: null, cap: 0 };
+  over = null; clearTimeout(overT); const q = game = { code, g: null, s: BASE, sets: new Map(), kicks: new Map(), mutes: new Map(), end: null, who: new Map(), names: new Map(), tries: new Map(), told: new Map(), asked: new Map(), proof: null, tests: 0, why: '', in: false, at: 0, snap: null, cap: 0 };
   const up = await Net.move(code), me = Net.all().find(p => p.sameTab); if (!up || q !== game || !me) return null;
   const z = await Board.sign(['id', code, me.peer]); if (!z || q !== game) return null; q.proof = [Board.me.i, z]; return q;
 }
@@ -110,7 +113,7 @@ let beat = 0; setInterval(() => {
 /* ---------- windows ---------- */
 const link = () => location.origin + location.pathname + '#' + game.code, text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 document.querySelectorAll('[data-copy]').forEach(b => { b.onclick = async () => { if (!game) return; const v = b.dataset.copy === 'link' ? link() : game.code, s = b.closest('.codes').querySelector('.said'); let ok = false; try { await navigator.clipboard.writeText(v); ok = true; } catch {} s.textContent = ok ? (b.dataset.copy === 'link' ? 'Invite link copied.' : 'Code copied.') : 'Copy it by hand: ' + v; }; });
-const said = (id, why) => { const v = WHY[why] || ''; $(id).textContent = v; $(id).hidden = !v; };
+const said = (id, why) => { const v = WHY[why] || (/ /.test(why) ? why : ''); $(id).textContent = v; $(id).hidden = !v; };
 // making one: pick the map and the mode, then get the code
 let map = Object.keys(G.MAPS)[0], mode = 'ffa', busy = false;
 const card = (id, name, about, pick) => { const b = document.createElement('button'), n = document.createElement('b'), p = document.createElement('span'); b.type = 'button'; b.dataset.id = id; n.textContent = name; p.textContent = about; b.append(n, ...(about ? [p] : [])); b.onclick = () => { pick(id); mark(); }; return b; };
@@ -170,5 +173,6 @@ G.Custom = {
   pause() { $('pcode').hidden = $('mapb').hidden = !game; if (game) { $('pcode').querySelector('.said').textContent = ''; draw(); } },
   get on() { return !!game; }, get locked() { return !!game && !!game.s.l; }, get code() { return game ? game.code : ''; }, get mode() { return game.g.d; }, get cap() { return game.s.p; }, get bots() { return game.s.o; }, get swap() { return !!game.s.q; }, get uneven() { return !!game.s.u; }, get mix() { return !!game.s.r && !game.s.u; }, get guns() { return game ? game.s.w.join('') : ''; },
   gun: w => !!game.s.w[GUNS.indexOf(w)], who: peer => game && game.who.get(peer) || '',
+  here: () => game ? people() : [], kick, mute, muted: peer => { const p = Net.all().find(p => p.peer === peer), r = game && p && game.mutes.get(p.sameTab ? mine() : game.who.get(peer)); return r ? r.u : 0; }, // for js/mods.js
 };
 }
