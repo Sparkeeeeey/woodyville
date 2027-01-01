@@ -13,14 +13,29 @@ const topOf = (b, x, z, r = R) => {
   const f = k === 'x+' ? (x + r - b.x0) / (b.x1 - b.x0) : k === 'x-' ? (b.x1 - x + r) / (b.x1 - b.x0) : k === 'z+' ? (z + r - b.z0) / (b.z1 - b.z0) : (b.z1 - z + r) / (b.z1 - b.z0);
   return b.y0 + (b.y1 - b.y0) * (f < 0 ? 0 : f > 1 ? 1 : f);
 };
+// The big map never changes, so its boxes are sorted into squares of 4 m once, and only the ones close by are looked at.
+// Same boxes in the same order, so the answers are exactly the same. The tutorial opens gates, so it always looks at its full list
+const CELL = 4, REACH = .7; let grid = null, flat = null;
+function near(x, z) {
+  const L = boxes(); if (!G.MAPS || L !== G.MAPS.woodyville.boxes) return L;
+  if (!grid) { const B = G.MAPS.woodyville.bounds, x0 = B.x0 - 2, z0 = B.z0 - 2, nx = Math.ceil((B.x1 + 2 - x0) / CELL), nz = Math.ceil((B.z1 + 2 - z0) / CELL), c = Array.from({ length: nx * nz }, () => []);
+    for (const b of L) for (let i = Math.max(0, Math.floor((b.x0 - REACH - x0) / CELL)); i <= Math.min(nx - 1, Math.floor((b.x1 + REACH - x0) / CELL)); i++) for (let k = Math.max(0, Math.floor((b.z0 - REACH - z0) / CELL)); k <= Math.min(nz - 1, Math.floor((b.z1 + REACH - z0) / CELL)); k++) c[i * nz + k].push(b);
+    grid = { x0, z0, nx, nz, c }; }
+  const i = Math.floor((x - grid.x0) / CELL), k = Math.floor((z - grid.z0) / CELL); return i >= 0 && k >= 0 && i < grid.nx && k < grid.nz ? grid.c[i * grid.nz + k] : L;
+}
+// for rays: the numbers of every box side by side, which is much quicker to run through
+function sides(L) {
+  if (!G.MAPS || L !== G.MAPS.woodyville.boxes) return null; if (flat) return flat;
+  const l = L.filter(b => !b.noshot), f = new Float64Array(l.length * 6); l.forEach((b, i) => f.set([b.x0, b.y0, b.z0, b.x1, b.y1, b.z1], i * 6)); return flat = { l, f };
+}
 const hitBox = (x, y, z, h) => {
-  for (const b of boxes()) if (!b.ghost && x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && y + h > b.y0 + 1e-4 && (b.tall || y < topOf(b, x, z) - 1e-4)) return b; // tall = the edge of the map and tree trunks, solid at any height. Everything else can be jumped over
+  for (const b of near(x, z)) if (!b.ghost && x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && y + h > b.y0 + 1e-4 && (b.tall || y < topOf(b, x, z) - 1e-4)) return b; // tall = the edge of the map and tree trunks, solid at any height. Everything else can be jumped over
   return null;
 };
 // Highest surface under a body, at or below y
 const floorAt = (x, y, z) => {
   let f = -50;
-  for (const b of boxes()) if (!b.ghost && x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && b.y1 > f) { const t = topOf(b, x, z); if (t <= y + 1e-3 && t > f) f = t; }
+  for (const b of near(x, z)) if (!b.ghost && x + R > b.x0 && x - R < b.x1 && z + R > b.z0 && z - R < b.z1 && b.y1 > f) { const t = topOf(b, x, z); if (t <= y + 1e-3 && t > f) f = t; }
   return f;
 };
 function axis(b, k, d) {
@@ -50,7 +65,7 @@ function move(b, dt) {
 // Flat bodies are wider than standing ones: slide them away from walls so no edge ever sticks through to the other side
 function tuck(b, dt) {
   const r = FLAT.r + .03; let px = 0, pz = 0;
-  for (const o of boxes()) {
+  for (const o of near(b.x, b.z)) {
     if (o.ghost || o.ramp || b.y + .39 <= o.y0 || o.y1 - b.y < .06) continue; const nx = Math.max(o.x0, Math.min(o.x1, b.x)), nz = Math.max(o.z0, Math.min(o.z1, b.z)), dx = b.x - nx, dz = b.z - nz, d = Math.hypot(dx, dz);
     if (d >= r || d < 1e-6) continue; const k = (r - d) / d; if (Math.abs(dx * k) > Math.abs(px)) px = dx * k; if (Math.abs(dz * k) > Math.abs(pz)) pz = dz * k;
   }
@@ -59,8 +74,10 @@ function tuck(b, dt) {
 }
 // Nearest wall along a ray. d must be unit length. skip: a box to ignore.
 function ray(o, d, max, skip) {
-  let best = null, bt = max, be = 0, bx = 0, bs = 0, bn = null; const L = G.MAP.boxes, ix = 1 / (d.x || 1e-12), iy = 1 / (d.y || 1e-12), iz = 1 / (d.z || 1e-12);
-  for (let i = 0; i < L.length; i++) {
+  let best = null, bt = max, be = 0, bx = 0, bs = 0, bn = null; const S = sides(G.MAP.boxes), L = S ? S.l : G.MAP.boxes, F = S && S.f, ix = 1 / (d.x || 1e-12), iy = 1 / (d.y || 1e-12), iz = 1 / (d.z || 1e-12);
+  const ax = ix > 0 ? 0 : 3, ay = iy > 0 ? 1 : 4, az = iz > 0 ? 2 : 5, bx1 = 3 - ax, by1 = 5 - ay, bz1 = 7 - az, ox = o.x, oy = o.y, oz = o.z;
+  for (let i = 0, j = 0; i < L.length; i++, j += 6) {
+    if (F) { const p = (F[j + bx1] - ox) * ix, q = (F[j + ax] - ox) * ix; if (p < 0 || q > bt) continue; const r = (F[j + bz1] - oz) * iz, s = (F[j + az] - oz) * iz; if (r < 0 || s > bt || s > p || q > r) continue; const u = (F[j + by1] - oy) * iy, v = (F[j + ay] - oy) * iy; if (u < 0 || v > bt || v > p || q > u) continue; } // most boxes are ruled out here
     const b = L[i]; if (b === skip || b.noshot) continue;
     const x0 = ((ix > 0 ? b.x0 : b.x1) - o.x) * ix, x1 = ((ix > 0 ? b.x1 : b.x0) - o.x) * ix; if (x1 < 0 || x0 > bt) continue;
     const y0 = ((iy > 0 ? b.y0 : b.y1) - o.y) * iy, y1 = ((iy > 0 ? b.y1 : b.y0) - o.y) * iy; if (y1 < 0 || y0 > bt || y0 > x1 || x0 > y1) continue;

@@ -96,3 +96,11 @@ Every change made to Woodyville, oldest first. New changes go at the bottom.
   - Files: `index.html`, `js/main.js`, `README.md`
 - **10 PM: The link to the game stays the same when it updates.** Before, every update added a version like `?v=d099b952` to it. Old links that still have one keep working and are cleaned up when opened.
   - Files: `index.html`
+- **10 PM: No more freeze when you press Play.** The game prepared its gun and match sounds while it was drawing, which froze the picture several times as you joined. They are now prepared separately in the background.
+  - A sound that isn't ready yet in the first moments is skipped instead of freezing the game.
+  - The bars and names above players are prepared while loading too.
+  - Files: `js/sfx.js`, `js/main.js`
+- **10 PM: Other players move more smoothly online.** When an update from someone arrives late, they keep moving the same way for up to 0.12 seconds instead of freezing and jumping. They never go through walls that way.
+  - Files: `js/main.js`
+- **10 PM: Less work per frame.** Wall, floor and shot checks are about 4 times faster with exactly the same results. Movement is timed by when the screen shows a frame, so it looks more even.
+  - Files: `js/phys.js`, `js/main.js`, `js/art.js`

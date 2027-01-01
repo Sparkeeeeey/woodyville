@@ -189,7 +189,7 @@ function makeCharacter(color) {
   const mk = (geo, m, y, par = root) => { const o = new T.Mesh(geo, m); o.position.y = y; o.castShadow = o.receiveShadow = true; par.add(o); return o; };
   group.add(root);
   const body = mk(g.body, bodyMat, BY), head = mk(g.head, bodyMat, HY), arms = new T.Group(); arms.position.y = PIV; root.add(arms);
-  const guns = {}; for (const w of ['ak', 'pistol', 'knife', 'sniper', 'shotgun']) { guns[w] = mk(gunGeo(w), gunMat, 0, arms); guns[w].visible = w === 'ak'; }
+  const guns = {}; for (const w of ['ak', 'pistol', 'knife', 'sniper', 'shotgun']) { guns[w] = mk(gunGeo(w), gunMat, 0, arms); if (w !== 'ak') arms.remove(guns[w]); } // only the gun in hand is part of the scene
   let sk = '', cur = 'ak', cr = 0, kick = 0, mel = 0, rel = 0, dash = 0, dead = -1, t = Math.random() * 9, drop = 0, was = true;
   const lean = V(0, 0, 0), tmp = V(0, 0, 0), fly = V(0, 0, 0), blow = { x: 0, z: 0 }; let popped = false;
   // Jelly: springs for how squashed the body is (sq) and how far the head sways (wx, wz), kicked by landing, stopping, turning and getting hit
@@ -221,7 +221,7 @@ function makeCharacter(color) {
         arms.rotation.z = damp(arms.rotation.z, 1.3, 7, dt); return;
       }
       if (!s) return;
-      const w = guns[s.weapon] ? s.weapon : 'ak'; if (w !== cur) { guns[cur].visible = false; guns[cur = w].visible = true; guns[w].geometry = gunGeo(w, sk); rel = Math.max(rel, 0.8); }
+      const w = guns[s.weapon] ? s.weapon : 'ak'; if (w !== cur) { arms.remove(guns[cur]); arms.add(guns[cur = w]); guns[w].geometry = gunGeo(w, sk); rel = Math.max(rel, 0.8); }
       const yaw = group.rotation.y, c = Math.cos(yaw), n = Math.sin(yaw), vx = (s.vx || 0) * c - (s.vz || 0) * n, vz = (s.vx || 0) * n + (s.vz || 0) * c, gr = s.ground !== false, pitch = s.pitch || 0;
       cr = damp(cr, s.crouch ? 1 : 0, 20, dt); rel = damp(rel, s.reload ? 1 : 0, 10, dt); dash = damp(dash, s.dash ? 1 : 0, 18, dt); if (gr && !was) { drop = 1; J.sv -= 3.4; } if (!gr && was) J.sv += 2.6; was = gr;
       J.ux -= clamp(vx - J.vx, -4, 4) * 0.34; J.uz -= clamp(vz - J.vz, -4, 4) * 0.34; J.vx = vx; J.vz = vz; if (gr) J.sv += Math.sin(t * 15) * Math.min(7, Math.hypot(vx, vz)) * 2.6 * dt; jelly(dt); drop = damp(drop, 0, 11, dt);

@@ -1,7 +1,7 @@
 // The game: input, movement, gunplay, modes, sync, HUD.
 {
 let MAP = G.MAP, tut = null; // tut: the running tutorial, if any
-const { P, W, Art, Sfx, Net, Bots } = G, $ = id => document.getElementById(id), WN = ['ak', 'pistol', 'knife', 'sniper', 'shotgun'], MAIN = ['ak', 'sniper', 'shotgun'], AMMO = ['ak', 'sniper', 'shotgun', 'pistol'];
+const { P, W, Art, Sfx, Net, Bots } = G, els = {}, $ = id => els[id] || (els[id] = document.getElementById(id)), WN = ['ak', 'pistol', 'knife', 'sniper', 'shotgun'], MAIN = ['ak', 'sniper', 'shotgun'], AMMO = ['ak', 'sniper', 'shotgun', 'pistol'];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, rnd = Math.random, now = () => performance.now() / 1000;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), num = (v, d = 0) => Number.isFinite(v) ? v : d, r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 const Board = G.Board, Skins = G.Skins, Names = G.Names, Mods = G.Mods;
@@ -32,7 +32,7 @@ if (['Roundboy', 'Orb Gary', 'Marble', 'Cueball', 'Boulder', 'Player'].includes(
 
 /* ---------- scene ---------- */
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: set.gfx === 'high', alpha: false, powerPreference: 'high-performance' });
-renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.outputEncoding = THREE.sRGBEncoding; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; renderer.debug.checkShaderErrors = false; // checking makes the browser wait for every shader
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(70, 1, 0.03, 300); cam.rotation.order = 'YXZ'; scene.add(cam);
 const world3 = MAP.build(scene), fx = Art.makeFx(scene), vm = Art.makeViewmodel(cam);
 const ring = new THREE.Group(); {
@@ -446,7 +446,7 @@ function when(peer, w, at) {
 function dec(e, a, t = now(), peer = '') {
   if (!Array.isArray(a)) return; const n = a.map(v => num(v)), al = !!(n[5] & 16);
   if (e.life !== n[11] || !e.snaps.length) { if (e.life !== n[11] && al) { e.snaps.length = 0; e.alive = true; e.model && e.model.reset(); } }
-  e.life = n[11]; if (!al && e.alive) { e.alive = false; e.deadAt = T; }
+  if (e.life !== n[11]) { e.over = false; e.gx = e.gz = 0; } e.life = n[11]; if (!al && e.alive) { e.alive = false; e.deadAt = T; }
   const pv = e.snaps[e.snaps.length - 1]; if (pv && t <= pv.t) t = pv.t + .001; e.from = peer;
   e.snaps.push({ t, x: clamp(n[0], -99, 99), y: clamp(n[1], -20, 40), z: clamp(n[2], -99, 99), yaw: n[3], pitch: clamp(n[4], -1.5, 1.5) }); if (e.snaps.length > 24) e.snaps.shift();
   const flat = e.crouch && e.ground; e.crouch = !!(n[5] & 1); e.ground = !!(n[5] & 2); if (flat && !e.crouch && !e.ground && al && T - (e.leapAt || -9) > .3) { e.leapAt = T; leapFx(e); } e.reloading = !!(n[5] & 4);
@@ -455,10 +455,14 @@ function dec(e, a, t = now(), peer = '') {
 }
 function glide(e, dt) { // show others slightly in the past, between two known positions
   const c = clocks.get(e.from), want = clamp(.06 + (c ? c.rough : .04) * 1.15, .1, .4); e.back = e.back === undefined ? want : e.back + clamp(want - e.back, -dt * .08, dt * .3);
-  const s = e.snaps, t = now() - e.back; if (!s.length) return; let a = s[0], b = s[s.length - 1];
+  const s = e.snaps, t = frameNow() - e.back; if (!s.length) return; let a = s[0], b = s[s.length - 1];
   for (let i = s.length - 1; i > 0; i--) if (s[i - 1].t <= t) { a = s[i - 1]; b = s[i]; break; }
-  const k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 1, x = lerp(a.x, b.x, k), z = lerp(a.z, b.z, k), y = lerp(a.y, b.y, k);
-  if (dt > 0) { e.vx = lerp(e.vx, clamp((x - e.x) / dt, -28, 28), .35); e.vz = lerp(e.vz, clamp((z - e.z) / dt, -28, 28), .35); }
+  const k = b.t > a.t ? clamp((t - a.t) / (b.t - a.t), 0, 1) : 1, y = lerp(a.y, b.y, k); let x = lerp(a.x, b.x, k), z = lerp(a.z, b.z, k);
+  // an update is late: keep going the same way for a moment instead of freezing, never through a wall, and slide back once it is there
+  const late = t - b.t; let over = false; if (late > 0 && e.alive && s.length > 1 && b.t > a.t) { const g = Math.max(.03, b.t - a.t), vx = (b.x - a.x) / g, vz = (b.z - a.z) / g, o = Math.min(late, .12, .9 / (Math.hypot(vx, vz) || 1)); over = true; if (!P.hitBox(x + vx * o, y + .02, z + vz * o, P.H(e.crouch))) { x += vx * o; z += vz * o; } }
+  if (e.over && !over && dt > 0) { e.gx = e.x + (e.sx || 0) * dt - x; e.gz = e.z + (e.sz || 0) * dt - z; if (Math.hypot(e.gx, e.gz) > 1.5) e.gx = e.gz = 0; } e.over = over;
+  if (e.gx || e.gz) { const q = Math.exp(-dt * 12); e.gx = Math.abs(e.gx) < .002 ? 0 : e.gx * q; e.gz = Math.abs(e.gz) < .002 ? 0 : e.gz * q; x += e.gx; z += e.gz; }
+  if (dt > 0) { const q = 1 - Math.exp(-dt * 26); e.sx = clamp((x - e.x) / dt, -28, 28); e.sz = clamp((z - e.z) / dt, -28, 28); e.vx = lerp(e.vx, e.sx, q); e.vz = lerp(e.vz, e.sz, q); }
   e.x = x; e.y = y; e.z = z; e.yaw = a.yaw + wrap(b.yaw - a.yaw) * k; e.pitch = lerp(a.pitch, b.pitch, k); e.eye = P.EYE(e.crouch);
 }
 function hear(peer, p) {
@@ -611,7 +615,7 @@ function drawX(c, gap, look0 = set) {
 let crossG = -1, prevG = -1, showSaved = () => {}; const recross = () => { crossG = prevG = -1; for (const i of ['mark', 'xmark']) { const m = $(i).style; m.setProperty('--hit', set.xHitC); m.scale = set.xHitS; m.display = set.xHit === 'on' ? '' : 'none'; } for (const i of ['dot', 'xadot']) { const d = $(i).style; d.width = d.height = set.xAds + 'px'; d.background = set.xAdsC; } $('dot').style.margin = -set.xAds / 2 + 'px'; showSaved(); };
 
 /* ---------- HUD ---------- */
-const feed = $('feed'), txt = (id, v) => { const e = typeof id === 'string' ? $(id) : id; v = String(v); if (e.textContent !== v) e.textContent = v; };
+const feed = $('feed'), cls = (id, v) => { const e = $(id); if (e.className !== v) e.className = v; }, txt = (id, v) => { const e = typeof id === 'string' ? $(id) : id; v = String(v); if (e.textContent !== v) e.textContent = v; };
 let sayT = 0, mkT = 0; function say(a, b, s) { $('sayh').textContent = a; $('sayp').textContent = b; $('say').hidden = false; sayT = s; }
 function marker(k) { const m = $('mark'); m.className = k; m.style.opacity = 1; mkT = k === 'kill' ? .35 : .16; }
 const hurts = [], hurtEl = [0, 1, 2, 3].map(() => { const i = document.createElement('i'); i.style.opacity = 0; $('hurt').append(i); return i; }); function hurtFrom(a) { hurts.push({ x: a.x, z: a.z, t: T }); if (hurts.length > 4) hurts.shift(); }
@@ -646,8 +650,8 @@ function hud(dt) {
   { const on = me.alive && me.reloading; if ($('relo').hidden === on) $('relo').hidden = !on; if (on) $('relo').style.setProperty('--q', ((1 - me.relT / w.reload) * 100).toFixed(0) + '%'); }
   txt('mag', w.melee ? '' : me.mag[me.weapon]); txt('res', w.melee ? '' : '\u221e'); txt('wname', me.reloading ? 'Reloading' : w.name); $('ammo').classList.toggle('low', !w.melee && me.mag[me.weapon] <= w.mag * .35);
   if (slotOn !== me.weapon) { slotOn = me.weapon; document.querySelectorAll('#slots b').forEach((b, i) => b.classList.toggle('on', [me.main, 'pistol', 'knife'][i] === me.weapon)); }
-  $('dash').className = 'n' + me.dashN; $('dashf').style.transform = `scaleY(${me.dashN === DASHES ? 1 : (1 - me.dashCd / DASH_CD).toFixed(2)})`; txt('dasht', me.dashN ? dashKey : Math.ceil(me.dashCd));
-  $('nade').className = me.nadeCd > 0 && !me.spare ? '' : 'on'; { const c = me.spare + (me.nadeCd <= 0 ? 1 : 0); txt('naden', c > 1 ? 'x' + c : ''); } $('nadef').style.transform = `scaleY(${(1 - me.nadeCd / W.nade.cd).toFixed(2)})`; { const c = !!me.cook && me.alive; if ($('charge').hidden === c) $('charge').hidden = !c; if (c) $('chargef').style.transform = `scaleX(${me.power.toFixed(2)})`; } $('leapb').className = me.leapCd > 0 ? '' : 'on'; $('leapf').style.transform = `scaleX(${(LEAP_CD ? 1 - me.leapCd / LEAP_CD : 1).toFixed(2)})`; txt('leapt', me.leapCd > 0 ? 'Super jump ' + Math.ceil(me.leapCd) : pal(me) ? 'Team jump ready' : me.on && !me.crouch ? 'Go flat, then jump' : 'Super jump'); txt('nadet', me.nadeCd > 0 && !me.spare ? Math.ceil(me.nadeCd) : nadeKey);
+  cls('dash', 'n' + me.dashN); $('dashf').style.transform = `scaleY(${me.dashN === DASHES ? 1 : (1 - me.dashCd / DASH_CD).toFixed(2)})`; txt('dasht', me.dashN ? dashKey : Math.ceil(me.dashCd));
+  cls('nade', me.nadeCd > 0 && !me.spare ? '' : 'on'); { const c = me.spare + (me.nadeCd <= 0 ? 1 : 0); txt('naden', c > 1 ? 'x' + c : ''); } $('nadef').style.transform = `scaleY(${(1 - me.nadeCd / W.nade.cd).toFixed(2)})`; { const c = !!me.cook && me.alive; if ($('charge').hidden === c) $('charge').hidden = !c; if (c) $('chargef').style.transform = `scaleX(${me.power.toFixed(2)})`; } cls('leapb', me.leapCd > 0 ? '' : 'on'); $('leapf').style.transform = `scaleX(${(LEAP_CD ? 1 - me.leapCd / LEAP_CD : 1).toFixed(2)})`; txt('leapt', me.leapCd > 0 ? 'Super jump ' + Math.ceil(me.leapCd) : pal(me) ? 'Team jump ready' : me.on && !me.crouch ? 'Go flat, then jump' : 'Super jump'); txt('nadet', me.nadeCd > 0 && !me.spare ? Math.ceil(me.nadeCd) : nadeKey);
   const t = Math.max(0, match.left | 0); txt('clock', match.ph === 'end' ? '0:00' : (t / 60 | 0) + ':' + String(t % 60).padStart(2, '0'));
   if (match.mode === 'ffa') { const l = [...ents.values()].filter(e => e !== me).sort((a, b) => b.kills - a.kills)[0]; txt('sa', me.kills); txt('sb', l ? l.kills : 0); txt('la', 'You'); txt('lb', l ? l.name : ''); $('sa').style.background = css(me); $('sb').style.background = l ? css(l) : '#555'; txt('sub', 'First to ' + GOAL); }
   else { const m = me.team, s = match.sc; txt('sa', s[m] | 0); txt('sb', s[1 - m] | 0); txt('la', 'Your team'); txt('lb', 'Enemies'); $('sa').style.background = BLUE; $('sb').style.background = RED; txt('sub', match.mode === 'teams' ? 'First to ' + RULES.teams.goal : match.own === 2 ? 'Contested' : match.own < 0 ? 'Ring is open' : (match.own === m ? 'Your team holds it' : 'Enemies hold it')); }
@@ -687,8 +691,10 @@ function beams(dt) {
   }
   fx.beams(rays, T);
 }
-function frame() {
-  requestAnimationFrame(frame); const t = now(); let dt = Math.min(.1, t - last); last = t; if (G.paused) return; pace(dt); tick(dt); if (set.gfx === 'high' && shN++ % 2 === 0) renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
+// The time of a frame is when the screen shows it, not when this code got its turn: that is what makes movement even
+let frameT = 0; const frameNow = () => frameT || now();
+function frame(ts) {
+  requestAnimationFrame(frame); const t = ts / 1000; let dt = clamp(t - last, 0, .1); last = t; if (G.paused) return; pace(dt); frameT = t; try { tick(dt); } finally { frameT = 0; } if (set.gfx === 'high' && shN++ % 2 === 0) renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam);
 }
 let gunsOn = ''; // Custom Game: the settings can change at any moment
 function rules() { if (match.bl !== C.bots) useBots(C.bots); for (const e of ents.values()) if (e.mine) fit(e); if (gunsOn !== C.guns) { gunsOn = C.guns; slotOn = ''; labels(); } }
@@ -919,7 +925,8 @@ function linkStatus() {
 }
 setInterval(linkStatus, COUNT);
 Bots.nav(); size(); menuCam(0); { // draw everything once now, so nothing has to load mid-fight
-  const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); hid.forEach(o => o.visible = false); }
+  const demo = { id: 'demo', name: 'demo', run: 0 }; barOf(demo); tagOf(demo); // the bars and names above players too
+  const hid = []; scene.traverse(o => { if (!o.visible) { hid.push(o); o.visible = true; } }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, cam); hid.forEach(o => o.visible = false); scene.remove(demo.bar); }
 $('load').remove(); requestAnimationFrame(frame);
 for (const w of WN) Art.picture(renderer, w); // draw every gun once now, so nobody joining causes a hitch
 // A new version while playing (see index.html): update on the end screen, then go straight back into the lobby

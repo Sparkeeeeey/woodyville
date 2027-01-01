@@ -143,6 +143,7 @@ function render(name, g = gun) {
 
 /* ---------- recorded sounds: a file listed here plays in place of the computed one. Several files = one picked at random ---------- */
 const FILES = { sniper: ['sniper.wav'], kill: ['kill.wav'], fah: ['fah.wav'], knife: ['huss-1.wav', 'huss-2.wav'], reloadPistol: ['reload-pistol.wav'], reloadPistolEnd: ['reload-pistol-end.wav'] }, raw = {}, rec = {};
+const SRC = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src : '';
 const VER = typeof document !== 'undefined' && document.currentScript ? document.currentScript.src.split('?')[1] || '' : '';
 function decode(name) { if (ctx && raw[name] && !rec[name]) { rec[name] = []; raw[name].forEach(b => ctx.decodeAudioData(b.slice(0)).then(d => rec[name].push(d), () => {})); } }
 if (typeof fetch !== 'undefined' && typeof document !== 'undefined') for (const k in FILES) Promise.all(FILES[k].map(f => fetch('sounds/' + f + '?' + VER).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }))).then(l => { raw[k] = l; decode(k); }, () => {}); // missing file: the computed sound stays
@@ -155,14 +156,17 @@ function init(custom) {
   try { ctx = custom || new AC({ latencyHint: 'interactive' }); } catch { ctx = null; return; }
   live = 0; for (const k in bufs) delete bufs[k]; for (const k in rec) delete rec[k];
   master = ctx.createGain(); master.gain.value = vol; const c = ctx.createDynamicsCompressor(); c.threshold.value = -10; c.knee.value = 8; c.ratio.value = 4; c.attack.value = .003; c.release.value = .14;
-  out = ctx.createGain(); out.connect(c); c.connect(master); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08; master.connect(lim); lim.connect(ctx.destination); if (!custom && ctx.state === 'suspended') ctx.resume(); for (const k in FILES) decode(k);
+  out = ctx.createGain(); out.connect(c); c.connect(master); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .08; master.connect(lim); lim.connect(ctx.destination); if (!custom && ctx.state === 'suspended') ctx.resume(); for (const k in FILES) decode(k); if (!custom && !loadT) loadT = setTimeout(ready, 30);
 }
 // Spamming: each quick shot in a row is a touch higher, up to about two semitones. A short pause resets it.
 const run = {}, CLIMB = .011, TOP = 11;
 function climb(name, who) { const r = run[name + who] || (run[name + who] = { n: 0, t: -9 }), t = ctx.currentTime; r.n = t - r.t < .55 ? Math.min(TOP, r.n + 1) : 0; r.t = t; return 1 + r.n * CLIMB; }
+const load = (key, l) => bufs[key] = l.map(ch => { const b = ctx.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.getChannelData(i).set(d)); return b; });
+// get finished sounds ready to play one at a time, so the first shot of a match does not have to
+let loadT = 0; function ready() { loadT = 0; const key = ctx && Object.keys(bank).find(k => !bufs[k]); if (key) { load(key, bank[key]); loadT = setTimeout(ready, 30); } }
 function take(name) {
   if (rec[name] && rec[name].length) return rec[name][Math.random() * rec[name].length | 0];
-  const key = keyOf(name), l = bufs[key] || (bufs[key] = render(name).map(ch => { const b = ctx.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.getChannelData(i).set(d)); return b; }));
+  const key = keyOf(name); if (!bufs[key] && !bank[key] && smith) { want(name); return null; } const l = bufs[key] || load(key, render(name));
   let i = Math.random() * l.length | 0; if (l.length > 1 && i === last[name]) i = (i + 1) % l.length; last[name] = i; return l[i];
 }
 // Played over everything: straight to the volume knob, past the leveller, while the rest of the game dips for a moment
@@ -175,17 +179,31 @@ function play(name, pos, gain = 1, rate = 1) { // rate below 1 plays it slower a
   }
   if (g < .004 || live > 32) return;
   try {
-    const n = ctx.createBufferSource(), v = ctx.createGain(); n.buffer = take(name); n.playbackRate.value = SIZE[name] ? climb(name, pos ? pos.id || 'x' : '') : S[name][1] > 1 ? .975 + Math.random() * .05 : 1; n.playbackRate.value *= rate; v.gain.value = g; n.connect(v); let end = v;
+    const b = take(name); if (!b) { if (!pos) later[keyOf(name)] = { at: performance.now(), go: () => play(name, pos, gain, rate) }; return; }
+    const n = ctx.createBufferSource(), v = ctx.createGain(); n.buffer = b; n.playbackRate.value = SIZE[name] ? climb(name, pos ? pos.id || 'x' : '') : S[name][1] > 1 ? .975 + Math.random() * .05 : 1; n.playbackRate.value *= rate; v.gain.value = g; n.connect(v); let end = v;
     if (cut) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .5; f.frequency.value = cut; end.connect(f); end = f; if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; end.connect(p); end = p; } }
     if (LOUD[name] && !pos) { v.gain.value = LOUD[name] * gain; end.connect(master); const q = out.gain, t = ctx.currentTime; q.cancelScheduledValues(t); q.setTargetAtTime(.35, t, .01); q.setTargetAtTime(1, t + DIP[name], .12); } else end.connect(out); live++; n.onended = () => { live = Math.max(0, live - 1); end.disconnect(); }; n.start();
   } catch { /* audio must never stop the game */ }
 }
-// Prepare one sound at a time while the menu is up
-const queue = Object.keys(S); if (typeof document !== 'undefined') (function next() { const n = queue.shift(); if (!n) return; render(n); setTimeout(next, 15); })();
+// All sounds are computed in a worker, next to the game, so the picture never has to wait for them. The ones a match starts with come first.
+// A sound that is not ready yet is left out. Your own ones still play if they are ready within a quarter of a second
+let smith = null; const asked = new Set(), later = {};
+const FIRST = ['ui', 'respawn', 'ak', 'shotgun', 'pistol', 'heavy', 'step', 'equip', 'jump', 'land', 'hit', 'headshot', 'hurt', 'pop', 'reload', 'reloadEnd', 'dash'].filter(n => S[n]), LAST = n => FILES[n] ? 1 : 0; // recorded sounds only need the computed one if their file is missing
+const queue = [...FIRST, ...Object.keys(S).filter(n => !FIRST.includes(n)).sort((a, b) => LAST(a) - LAST(b))];
+function want(name) { const key = keyOf(name); if (!smith || bank[key] || asked.has(key)) return; asked.add(key); smith.postMessage([key, name, gun]); }
+const guns = () => queue.filter(n => SIZE[n]).forEach(want); // once the other scripts have run and the chosen gun sound is known
+function alone() { smith = null; (function next() { const n = queue.shift(); if (!n) return; render(n); setTimeout(next, 15); })(); } // no worker: one at a time, between frames
+if (typeof document !== 'undefined') setTimeout(() => {
+  try {
+    const src = URL.createObjectURL(new Blob([`self.window = self; importScripts(${JSON.stringify(SRC)}); onmessage = e => { const [key, name, g] = e.data, l = G.Sfx.render(name, g); postMessage([key, l], l.flat().map(c => c.buffer)); };`], { type: 'text/javascript' }));
+    smith = new Worker(src); smith.onerror = e => { e.preventDefault(); if (smith) alone(); };
+    smith.onmessage = e => { const [key, l] = e.data; bank[key] = l; if (ctx && !loadT) loadT = setTimeout(ready, 30); const w = later[key]; delete later[key]; if (w && performance.now() - w.at < 250) w.go(); }; queue.filter(n => !SIZE[n]).forEach(want); addEventListener('DOMContentLoaded', guns); if (document.readyState !== 'loading') guns();
+  } catch { alone(); }
+}, 0);
 
 G.Sfx = {
   // which of the five gun characters this player hears
-  guns: GUNS.map(([name, about]) => ({ name, about })), get gun() { return gun; }, set gun(g) { gun = clamp(g | 0, 0, GUNS.length - 1); }, warm() { ['ak', 'pistol', 'sniper', 'shotgun'].forEach(n => ctx ? take(n) : render(n)); },
+  guns: GUNS.map(([name, about]) => ({ name, about })), get gun() { return gun; }, set gun(g) { gun = clamp(g | 0, 0, GUNS.length - 1); }, warm() { ['ak', 'pistol', 'sniper', 'shotgun'].forEach(n => smith ? want(n) : ctx ? take(n) : render(n)); },
   files: FILES, loaded: () => Object.keys(rec).filter(k => rec[k].length),
   init, play, render, names: Object.keys(S), specs: S,
   volume(v) { vol = clamp(+v || 0, 0, 1); if (ctx) master.gain.setTargetAtTime(vol, ctx.currentTime, .02); },
